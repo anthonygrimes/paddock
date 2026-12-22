@@ -1,0 +1,88 @@
+name: On Main Merge
+
+on:
+  push:
+    branches: ['main']
+    paths: # what ends up in the binary
+      - '**.go'
+      - '!**/*_test.go'
+      - 'go.mod'
+      - 'go.sum'
+      - 'internal/**/*.sh'
+      - 'internal/**/*.yaml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    uses: ./.github/workflows/on_pr.yml
+
+  release:
+    needs: checks
+    runs-on: macos-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # to push the tag and create the release
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: false
+      - name: Check whether this commit is already released
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          skip=false
+          existing="$(git tag --contains "$GITHUB_SHA" | grep -E '^[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$' | sort -V | head -n1 || true)"
+          if [ -n "$existing" ]; then
+            # A tag on this very commit without a release is a failed run to finish.
+            if [ "$(git rev-parse "$existing^{commit}")" != "$GITHUB_SHA" ] || gh release view "$existing" > /dev/null 2>&1; then
+              echo "::notice::$GITHUB_SHA is already in $existing. Skipping."
+              skip=true
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+      - name: Tag release with CalVer
+        if: steps.guard.outputs.skip == 'false'
+        id: calver
+        uses: anthonygrimes/calver-action@a1a33a95d0496e608fbad924e2d560dbf10bb575 # 2026.12.5
+      - name: Build
+        if: steps.guard.outputs.skip == 'false'
+        env:
+          VERSION: ${{ steps.calver.outputs.nextVersion }}
+          CGO_ENABLED: '0'
+          GOOS: darwin
+          GOARCH: arm64
+        run: |
+          mkdir dist
+          go build -trimpath -ldflags "-s -w -X github.com/anthonygrimes/paddock/internal/buildinfo.version=$VERSION" -o dist/paddock .
+          test "$(dist/paddock version --json | jq -r .version)" = "$VERSION"
+          cd dist
+          tar -czf "paddock-$VERSION-darwin-arm64.tar.gz" paddock
+          shasum -a 256 "paddock-$VERSION-darwin-arm64.tar.gz" > SHA256SUMS
+      - name: Create GitHub Release
+        if: steps.guard.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.calver.outputs.nextVersion }}
+        run: >-
+          gh release create "$VERSION" --title "$VERSION" --generate-notes --verify-tag
+          "dist/paddock-$VERSION-darwin-arm64.tar.gz" dist/SHA256SUMS

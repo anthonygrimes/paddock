@@ -1,0 +1,114 @@
+package instance
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/anthonygrimes/paddock/internal/cli/argcheck"
+	"github.com/anthonygrimes/paddock/internal/cli/complete"
+	"github.com/anthonygrimes/paddock/internal/clierr"
+	"github.com/anthonygrimes/paddock/internal/lima"
+	"github.com/anthonygrimes/paddock/internal/output"
+	"github.com/anthonygrimes/paddock/internal/preflight"
+	"github.com/anthonygrimes/paddock/internal/style"
+	"github.com/anthonygrimes/paddock/internal/suggest"
+	"github.com/spf13/cobra"
+)
+
+type startOptions struct {
+	json bool
+}
+
+type startResult struct {
+	Outcome  string          `json:"outcome"` // "started" or "already_running"
+	Instance output.Instance `json:"instance"`
+}
+
+func newStartCommand(client limaClient) *cobra.Command {
+	var opts startOptions
+	cmd := &cobra.Command{
+		Use:   "start [name]",
+		Short: "Start an instance",
+		Long: `Start an instance: boot its Lima VM. Without a name, that is the default
+instance, "paddock".
+
+start returns once the VM is ready to use. The first start can take several
+minutes and needs network access, because it installs the development tools
+from the built-in template. If that fails, start fails but leaves the VM
+running; stop and start it to try again.
+
+If the instance is already running, start does nothing and succeeds. If start
+is interrupted, the VM may carry on booting.
+
+limactl's own output is hidden; if start fails, it is shown under the error.
+
+With --json, the outcome and the instance's details are printed to stdout as
+one JSON object, and errors are printed to stderr as JSON.`,
+		Example: `  # Start the default instance
+  paddock instance start
+
+  # Start the instance named "dev"
+  paddock instance start dev
+
+  # Start it from a script and read the outcome as JSON
+  paddock instance start --json | jq .outcome`,
+		Args:              argcheck.Instance,
+		ValidArgsFunction: complete.InstanceArg,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runStart(cmd.Context(), client, argcheck.InstanceFrom(args), opts, cmd.OutOrStdout(), output.Progress(cmd.ErrOrStderr(), opts.json))
+		},
+	}
+
+	cmd.Flags().BoolVar(&opts.json, "json", false, "print the outcome and instance details as JSON")
+	return cmd
+}
+
+func runStart(ctx context.Context, client limaClient, name string, opts startOptions, stdout, stderr io.Writer) error {
+	inst, err := preflight.Instance(ctx, client, name)
+	if err != nil {
+		return err
+	}
+	if inst.Status == lima.StatusRunning {
+		if opts.json {
+			return output.WriteJSON(stdout, startResult{Outcome: "already_running", Instance: output.NewInstance(inst)})
+		}
+		_, err = fmt.Fprintf(stdout, "Instance %q is already running\n", name)
+		return err
+	}
+
+	style.Action(stderr, "Starting instance %q...", name)
+	if err := client.Start(ctx, name); err != nil {
+		if ctx.Err() != nil {
+			// Lima boots the VM in the background, so it can outlive limactl.
+			// Leave it be: killing a first boot could leave it half set up.
+			style.Warning(stderr, "the instance may still be booting; check with %q, or stop it with %q",
+				suggest.Instance("status", name), suggest.Instance("stop", name))
+			return context.Cause(ctx)
+		}
+		return clierr.Unexpected(err, "could not start instance %q", name)
+	}
+
+	step, err := client.FailedProvisionStep(ctx, name)
+	if err != nil {
+		return clierr.Unexpected(err, "instance %q started, but could not check that its tools were installed", name)
+	}
+	if step != "" {
+		// Most likely a failed download. Provisioning runs again on every boot.
+		return clierr.Runtime(errors.New("for details, see /var/log/cloud-init-output.log in the instance"),
+			suggest.Instance("stop", name)+" && "+suggest.Instance("start", name),
+			"instance %q started, but setting it up failed while %s; restart it to try again", name, step)
+	}
+
+	if opts.json {
+		// The instance has started: failing to describe it must not fail start.
+		inst, err := client.Instance(ctx, name)
+		if err != nil {
+			inst = lima.Instance{Name: name}
+		}
+		return output.WriteJSON(stdout, startResult{Outcome: "started", Instance: output.NewInstance(inst)})
+	}
+	_, err = fmt.Fprintf(stdout, "Started instance %q\n", name)
+	return err
+}

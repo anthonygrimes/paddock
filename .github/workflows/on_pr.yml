@@ -1,0 +1,112 @@
+name: On PR
+
+on:
+  pull_request:
+    branches: ['main']
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: on-pr-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Check format
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::Run gofmt -w on these files:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: Check go.mod and go.sum are tidy
+        run: go mod tidy -diff
+      - name: Vet
+        run: go vet ./...
+      - name: Lint
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version-file: .github/golangci-lint-version
+      - name: Test
+        run: go test -race ./...
+      - name: Build
+        run: |
+          go build -trimpath -ldflags "-X github.com/anthonygrimes/paddock/internal/buildinfo.version=0.0.0-ci" -o "$RUNNER_TEMP/paddock" .
+          test "$("$RUNNER_TEMP/paddock" version --json | jq -r .version)" = 0.0.0-ci
+      - name: Check for known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+
+  lima-template:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    env:
+      TEMPLATE: internal/cli/instance/paddock.yaml
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the oldest Lima the template supports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(yq -e .minimumLimaVersion "$TEMPLATE")"
+          file="lima-$version-Darwin-arm64.tar.gz"
+          cd "$RUNNER_TEMP"
+          gh release download "v$version" --repo lima-vm/lima --pattern "$file"
+          gh attestation verify --owner lima-vm "$file"
+          mkdir lima
+          tar -xzf "$file" -C lima
+          echo "$RUNNER_TEMP/lima/bin" >> "$GITHUB_PATH"
+      - name: Validate template
+        run: |
+          limactl validate "$TEMPLATE" 2>&1 | tee "$RUNNER_TEMP/validate.log"
+          # Lima only warns about unknown fields, such as a misspelled key.
+          if grep -q 'Non-strict YAML' "$RUNNER_TEMP/validate.log"; then
+            echo "::error file=$TEMPLATE::The template has unknown fields"
+            exit 1
+          fi
+
+  shell-scripts:
+    runs-on: ubuntu-latest # its image has ShellCheck, which the macOS one lacks
+    timeout-minutes: 5
+    env:
+      TEMPLATE: internal/cli/instance/paddock.yaml
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the template's scripts
+        run: |
+          for section in provision probes; do
+            count="$(yq ".$section | length" "$TEMPLATE")"
+            for ((i = 0; i < count; i++)); do
+              echo "Checking $section $i"
+              yq -e ".${section}[$i].script" "$TEMPLATE" | shellcheck -
+            done
+          done
+      - name: Check the guest scripts
+        run: shellcheck --shell=sh internal/lima/scripts/*.sh

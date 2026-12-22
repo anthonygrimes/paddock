@@ -1,0 +1,222 @@
+minimumLimaVersion: 2.3.0
+
+base: template:_images/debian-13
+
+vmType: vz
+cpus: 4
+memory: 8GiB
+disk: 40GiB
+
+mounts: []
+
+ssh:
+  localPort: 0
+  loadDotSSHPubKeys: false
+  forwardAgent: false
+  forwardX11: false
+  forwardX11Trusted: false
+
+networkOpts:
+  hostLoopback: false
+
+# By default, Lima opens every port the VM listens on at the host's 127.0.0.1,
+# where the VM could pose as a local service. This keeps them all closed. SSH,
+# which paddock itself uses, does not depend on it.
+portForwards:
+- guestIP: 0.0.0.0
+  guestIPMustBeZero: false
+  guestPortRange: [1, 65535]
+  proto: any
+  ignore: true
+
+propagateProxyEnv: false
+
+# Point Puppeteer and Karma at the VM's own Chromium.
+env:
+  CHROME_BIN: /usr/bin/chromium
+  PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
+  PUPPETEER_SKIP_DOWNLOAD: "true"
+
+containerd:
+  system: false
+  user: false
+
+video:
+  display: none
+
+# Lima runs this on every boot. Each step leaves a stamp once it has finished,
+# so later boots skip it, and an interrupted step is redone. To bump a pinned
+# tool, change its version. Chromium, Node.js, Java, Claude Code and OpenCode are
+# not pinned: the first boot installs the latest, which for Node.js and Java
+# means the latest LTS.
+# Lima expands double braces as a template, even in comments. Use them only for
+# its variables, such as the user's name.
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eu -o pipefail
+
+    GO=1.27.5
+    MAVEN=3.10.3
+    GRADLE=9.9.4
+    DOCKER=29.10.2
+    CONTAINERD=2.4.3
+    BUILDX=0.39.1
+    COMPOSE=5.8.1
+
+    # /run is emptied on every boot. "paddock instance start" fails if the step
+    # file is still there once the VM is up; the probe below waits for finished.
+    run=/run/paddock
+    mkdir -p "$run"
+    tmp=
+    trap 'rm -rf "$tmp"; touch "$run/finished"' EXIT
+    step() { echo "$1" >"$run/provision-step"; }
+
+    step "preparing"
+    stamps=/var/lib/paddock/provisioned
+    mkdir -p "$stamps"
+    tmp=$(mktemp -d)
+
+    # fetch URL FILE downloads to $tmp/FILE.
+    fetch() {
+      curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$tmp/$2" "$1"
+    }
+
+    # install_as_user URL runs an installer script as the VM's user, in their home.
+    install_as_user() {
+      fetch "$1" install.sh
+      runuser -l "{{.User}}" -c bash <"$tmp/install.sh"
+    }
+
+    # Change the stamp's number when changing the packages.
+    if [ ! -e "$stamps/apt-3" ]; then
+      step "installing git, Python and system packages"
+      export DEBIAN_FRONTEND=noninteractive
+      dpkg --configure -a # in case an earlier boot was interrupted
+      apt-get -o DPkg::Lock::Timeout=300 update
+      # Java needs fontconfig and a font to render text.
+      apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
+        ca-certificates curl git jq unzip xz-utils \
+        python3 python3-venv python3-pip python-is-python3 \
+        fontconfig fonts-dejavu-core
+      # So that commits work. The host's own identity is never copied here.
+      git config --system user.name paddock
+      git config --system user.email paddock@localhost
+      touch "$stamps/apt-3"
+    fi
+
+    if [ ! -e "$stamps/chromium" ]; then
+      step "installing Chromium"
+      export DEBIAN_FRONTEND=noninteractive
+      dpkg --configure -a # in case an earlier boot was interrupted
+      apt-get -o DPkg::Lock::Timeout=300 update
+      # Also brings the libraries that Playwright's own Chromium needs.
+      apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
+        chromium chromium-driver
+      touch "$stamps/chromium"
+    fi
+
+    if [ ! -e "$stamps/node" ]; then
+      step "installing Node.js"
+      fetch https://nodejs.org/dist/index.json node.json
+      version=$(jq -er 'map(select(.lts))[0].version' "$tmp/node.json")
+      dir=node-$version-linux-arm64
+      fetch "https://nodejs.org/dist/$version/$dir.tar.xz" node.tar.xz
+      rm -rf /usr/local/lib/node_modules/npm
+      tar -xJf "$tmp/node.tar.xz" -C /usr/local --strip-components=1 --no-same-owner \
+        --exclude="$dir/README.md" --exclude="$dir/CHANGELOG.md" --exclude="$dir/LICENSE"
+      touch "$stamps/node"
+    fi
+
+    if [ ! -e "$stamps/go-$GO" ]; then
+      step "installing Go"
+      fetch "https://go.dev/dl/go$GO.linux-arm64.tar.gz" go.tar.gz
+      rm -rf /usr/local/go
+      tar -xzf "$tmp/go.tar.gz" -C /usr/local --no-same-owner
+      ln -sfn /usr/local/go/bin/* /usr/local/bin/
+      touch "$stamps/go-$GO"
+    fi
+
+    if [ ! -e "$stamps/java" ]; then
+      step "installing Java"
+      fetch https://api.adoptium.net/v3/info/available_releases java.json
+      lts=$(jq -er .most_recent_lts "$tmp/java.json")
+      # Eclipse Temurin
+      fetch "https://api.adoptium.net/v3/binary/latest/$lts/ga/linux/aarch64/jdk/hotspot/normal/eclipse" java.tar.gz
+      rm -rf /opt/java
+      mkdir -p /opt/java
+      tar -xzf "$tmp/java.tar.gz" -C /opt/java --strip-components=1 --no-same-owner
+      ln -sfn /opt/java/bin/* /usr/local/bin/
+      touch "$stamps/java"
+    fi
+
+    if [ ! -e "$stamps/maven-$MAVEN" ]; then
+      step "installing Maven"
+      fetch "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$MAVEN/apache-maven-$MAVEN-bin.tar.gz" maven.tar.gz
+      rm -rf /opt/maven
+      mkdir -p /opt/maven
+      tar -xzf "$tmp/maven.tar.gz" -C /opt/maven --strip-components=1 --no-same-owner
+      ln -sfn /opt/maven/bin/mvn /usr/local/bin/mvn
+      touch "$stamps/maven-$MAVEN"
+    fi
+
+    if [ ! -e "$stamps/gradle-$GRADLE" ]; then
+      step "installing Gradle"
+      fetch "https://services.gradle.org/distributions/gradle-$GRADLE-bin.zip" gradle.zip
+      rm -rf /opt/gradle
+      unzip -q "$tmp/gradle.zip" -d "$tmp"
+      mv "$tmp/gradle-$GRADLE" /opt/gradle
+      ln -sfn /opt/gradle/bin/gradle /usr/local/bin/gradle
+      touch "$stamps/gradle-$GRADLE"
+    fi
+
+    if [ ! -e "$stamps/docker-$DOCKER" ]; then
+      step "installing Docker"
+      export DEBIAN_FRONTEND=noninteractive
+      dpkg --configure -a # in case an earlier boot was interrupted
+      fetch https://download.docker.com/linux/debian/gpg docker.asc
+      install -D -m 644 "$tmp/docker.asc" /etc/apt/keyrings/docker.asc
+      echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian trixie stable" \
+        >/etc/apt/sources.list.d/docker.list
+      # Own the socket rather than join the docker group, which would not
+      # apply to SSH sessions that are already open.
+      mkdir -p /etc/systemd/system/docker.socket.d
+      printf '[Socket]\nSocketUser=%s\n' "{{.User}}" >/etc/systemd/system/docker.socket.d/paddock.conf
+      apt-get -o DPkg::Lock::Timeout=300 update
+      suffix=1~debian.13~trixie
+      apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends \
+        "docker-ce=5:$DOCKER-$suffix" "docker-ce-cli=5:$DOCKER-$suffix" \
+        "containerd.io=$CONTAINERD-$suffix" "docker-buildx-plugin=$BUILDX-$suffix" \
+        "docker-compose-plugin=$COMPOSE-$suffix" iptables
+      systemctl enable --now docker.socket docker.service
+      touch "$stamps/docker-$DOCKER"
+    fi
+
+    if [ ! -e "$stamps/claude-code" ]; then
+      step "installing Claude Code"
+      install_as_user https://claude.ai/install.sh
+      touch "$stamps/claude-code"
+    fi
+
+    if [ ! -e "$stamps/opencode" ]; then
+      step "installing OpenCode"
+      install_as_user https://opencode.ai/v2/install
+      # Its installer only sets PATH for interactive shells.
+      ln -sfn "{{.Home}}/.opencode/bin/opencode" /usr/local/bin/opencode
+      touch "$stamps/opencode"
+    fi
+
+    rm "$run/provision-step"
+
+# Lima waits about 10 minutes for boot scripts, and as long again for a probe.
+# This one gives slow downloads that extra time. It passes even if provisioning
+# failed, because Lima would only retry it: paddock reports the failure instead.
+probes:
+- mode: readiness
+  description: development tools to be installed
+  script: |
+    #!/bin/bash
+    test -e /run/paddock/finished
+  hint: |
+    See /var/log/cloud-init-output.log in the guest.

@@ -1,0 +1,7 @@
+version: "2"
+
+# The linters are golangci-lint's defaults.
+formatters:
+  enable:
+    - gofumpt
+    - goimports

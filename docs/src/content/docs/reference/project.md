@@ -1,0 +1,236 @@
+---
+title: paddock project
+description: Reference for the commands that send projects to a VM, and review and pull the commits that come back.
+tableOfContents:
+  maxHeadingLevel: 2
+---
+
+These commands manage projects: copies of your git repositories, in `~/projects/<name>` in the VM. The instance must be running.
+
+A `[path]` is that of the git repository on your Mac. Without one, commands use the repository that holds the current directory. All of them also take the [global flags](/paddock/reference/other-commands/#global-flags).
+
+For a walkthrough, see [Working with projects](/paddock/guides/projects/) and [Reviewing changes](/paddock/guides/reviewing/).
+
+## add
+
+Copy one branch of a git repository to an instance.
+
+```sh
+paddock project add [path] [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--branch <branch>` | The branch to send. Default: the current one |
+| `--name <name>` | The project's name in the instance. Default: the repository's folder name |
+| `--instance <name>` | The instance to add the project to. Default: `paddock` |
+| `-n`, `--preview` | Print what would be sent, without sending it |
+| `--json` | Print the outcome and project details as JSON |
+
+`add` sends the branch's commits with all of their history, and [nothing else](/paddock/guides/projects/#what-is-sent). It fails if the instance already has a project of that name: to send later commits, use [`push`](#push).
+
+Names follow GitHub's rules for repositories, so `.github` and `Next.js` are fine.
+
+```sh
+# Add the current repository to the default instance
+paddock project add
+
+# Add another repository's "dev" branch, with a name of your own
+paddock project add ~/code/my-app --name app --branch dev
+```
+
+## push
+
+Send a project's new commits to its instance.
+
+```sh
+paddock project push [path] [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--branch <branch>` | The branch to send. Default: the current one |
+| `--instance <name>` | The instance that has the project. Default: `paddock` |
+| `-n`, `--preview` | Print what would be sent, without sending it |
+| `--json` | Print the outcome and project details as JSON |
+
+`push` sends one branch, which the project need not have yet. It moves the VM's branch forward to yours, and updates the files if the branch is checked out there.
+
+`push` never discards work in the VM. If the VM's branch has commits of its own, or uncommitted changes are in the way, it leaves them alone and fails with exit code 5. The new commits are then in the VM as `host/<branch>`, to be merged there.
+
+`--preview` cannot tell whether uncommitted changes in the VM would be in the way, so it only warns about them.
+
+```sh
+# Send the current branch's new commits
+paddock project push
+
+# Send the "dev" branch of another repository
+paddock project push ~/code/my-app --branch dev
+```
+
+## status
+
+Summarize the commits on a project's branches in its instance, without copying any of them to your Mac.
+
+```sh
+paddock project status [path] [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--branch <branch>` | The only branch in the instance to describe. Default: all |
+| `--instance <name>` | The instance that has the project. Default: `paddock` |
+| `--json` | Print the summary as JSON |
+
+For every branch in the VM, `status` counts the commits to review, which your Mac neither sent nor accepted, and those to push, which your branch of the same name has and did not send. It lists the newest commits to review. With `--branch` it lists more of them.
+
+```sh
+# Summarize all of the project's branches
+paddock project status
+
+# Print the names of the branches with commits to review
+paddock project status --json | jq -r '.branches[] | select(.to_review > 0).name'
+```
+
+## review
+
+Review a project's new commits before any of them reach your repository.
+
+```sh
+paddock project review [path] [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--branch <branch>` | The branch in the instance. Default: the one checked out there |
+| `--instance <name>` | The instance that has the project. Default: `paddock` |
+| `--diff` | Print the changes to every file too |
+| `--no-input` | Do not ask anything |
+| `--json` | Print the result as JSON |
+
+In a terminal, you can read the changes to each file, then accept or reject them. With `--diff`, `--json` or `--no-input`, in CI, or when a standard stream is not a terminal, `review` does not ask, and changes nothing.
+
+[Reviewing changes](/paddock/guides/reviewing/) explains what `review` shows and how it keeps your Mac safe.
+
+```sh
+# Review the branch that is checked out in the instance
+paddock project review
+
+# Print all changes on another branch
+paddock project review --branch ai/login --diff
+
+# List the files that can run by themselves
+paddock project review --json | jq -r '.files[] | select(.level == "by_itself") | .path'
+```
+
+## pull
+
+Pull a project's accepted changes on the target branch down to your local machine, as the branch `paddock/<branch>` in your repository.
+
+```sh
+paddock project pull [path] --commit <hash> [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--commit <hash>` | The full hash of the commit that you reviewed. Required |
+| `--branch <branch>` | The branch in the instance. Default: the one checked out there |
+| `--instance <name>` | The instance that has the project. Default: `paddock` |
+| `-n`, `--preview` | Print what would change, without changing it |
+| `--json` | Print the outcome as JSON |
+
+Naming the commit that you reviewed with `--commit` is what accepts the changes; there is no separate step. Unlike `git pull`, `pull` does not merge them into your current branch.
+
+`review` prints this command with the hash filled in. If the branch in the VM has moved since, `pull` changes nothing and fails with exit code 5: review it again.
+
+`pull` changes no files and runs no hooks. If `paddock/<branch>` exists it is moved forward, unless that would lose commits or it is checked out. `pull` warns about files that can run code on your Mac, but pulls them.
+
+```sh
+# Pull what you reviewed
+paddock project pull --branch ai/login --commit <hash>
+
+# See what would change, without changing it
+paddock project pull --commit <hash> --preview
+```
+
+## reset
+
+Discard a project's work in its instance, and make it match a branch on your Mac.
+
+```sh
+paddock project reset [path] [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--branch <branch>` | The branch on your Mac to match. Default: the current one |
+| `--instance <name>` | The instance that has the project. Default: `paddock` |
+| `-n`, `--preview` | Print what would be lost, without changing anything |
+| `-y`, `--yes` | Reset without asking |
+| `--no-input` | Do not ask anything. Fail if confirmation is needed |
+| `--json` | Print the outcome as JSON |
+
+In the VM, `reset` checks out the branch at your Mac's commit, and deletes uncommitted changes and new files. Those cannot be recovered. Commits that the VM's branch loses are kept in the VM, under `refs/paddock/backup/`. Ignored files, other branches and stashes are left alone.
+
+`reset` shows what will be lost, then asks you to confirm. If nothing would be lost, it needs no confirmation.
+
+Work that you accepted but have not merged into the branch counts as new again: if it comes back, `review` shows it.
+
+```sh
+# See what will be lost, then confirm to go back to the current branch
+paddock project reset
+
+# Go back to main without being asked
+paddock project reset --branch main --yes
+```
+
+## list
+
+List the projects in an instance, one per line, each with the branch that is checked out in the VM.
+
+```sh
+paddock project list [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--instance <name>` | The instance whose projects to list. Default: `paddock` |
+| `--json` | Print the projects as JSON |
+
+Instead of a branch, a project shows `(detached)` if a commit is checked out without one, or `(unknown)` if its git repository cannot be read.
+
+```sh
+# List the projects of the instance named "dev"
+paddock project list --instance dev
+
+# Print the branch that the project named "my-app" is on
+paddock project list --json | jq -r '.projects[] | select(.name == "my-app").branch'
+```
+
+## remove
+
+Delete a project's folder in the VM, with all work in it.
+
+```sh
+paddock project remove [name] [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--instance <name>` | The instance that has the project. Default: `paddock` |
+| `-n`, `--preview` | Print what would be deleted, without deleting it |
+| `-y`, `--yes` | Remove without asking |
+| `--no-input` | Do not ask anything. Fail if confirmation is needed |
+| `--json` | Print the outcome as JSON |
+
+Unlike the other commands, `remove` takes the project's name, not a path. Without one, that is the project that the current repository was added as.
+
+This cannot be undone. `remove` shows what will be deleted, including how much work exists only in the VM, then asks you to confirm. Your repository keeps all of its files, branches and commits. If you run `remove` inside it, the refs that `add` made under `refs/paddock/` are deleted too.
+
+```sh
+# See what will be deleted, then confirm to remove the current repository's project
+paddock project remove
+
+# Remove "my-app" from the instance named "dev" without being asked
+paddock project remove my-app --instance dev --yes
+```

@@ -1,0 +1,49 @@
+@layer base, starlight, theme, components, utilities;
+
+@import '@astrojs/starlight-tailwind';
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/*
+ * Starlight takes its colors from these two scales. Where a step differs from
+ * the palette's own, it is darker so that text meets WCAG AA (4.5:1).
+ */
+@theme {
+  --color-accent-50: var(--color-teal-50);
+  --color-accent-100: var(--color-teal-100);
+  --color-accent-200: var(--color-teal-200);
+  --color-accent-300: var(--color-teal-300);
+  --color-accent-400: var(--color-teal-400);
+  --color-accent-500: var(--color-teal-500);
+  --color-accent-600: var(--color-teal-800);
+  --color-accent-700: var(--color-teal-800);
+  --color-accent-800: var(--color-teal-900);
+  --color-accent-900: var(--color-teal-900);
+  --color-accent-950: var(--color-teal-950);
+
+  --color-gray-50: var(--color-neutral-50);
+  --color-gray-100: var(--color-neutral-100);
+  --color-gray-200: var(--color-neutral-200);
+  --color-gray-300: var(--color-neutral-300);
+  --color-gray-400: var(--color-neutral-400);
+  --color-gray-500: var(--color-neutral-600);
+  --color-gray-600: var(--color-neutral-600);
+  --color-gray-700: var(--color-neutral-700);
+  --color-gray-800: var(--color-neutral-800);
+  --color-gray-900: var(--color-neutral-900);
+  --color-gray-950: var(--color-neutral-950);
+}
+
+/* Keep flags in tables whole, except on small screens, where tables must wrap. */
+@layer components {
+  .sl-markdown-content td:first-child code {
+    @apply sm:whitespace-nowrap;
+  }
+}
+
+/* Make keys to press look like keys. */
+@layer components {
+  .sl-markdown-content kbd {
+    @apply rounded border border-gray-400 px-1.5 py-0.5 text-sm dark:border-gray-600;
+  }
+}

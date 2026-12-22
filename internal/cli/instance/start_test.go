@@ -1,0 +1,212 @@
+package instance
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/anthonygrimes/paddock/internal/cli/clitest"
+	"github.com/anthonygrimes/paddock/internal/clierr"
+	"github.com/anthonygrimes/paddock/internal/lima"
+	"github.com/anthonygrimes/paddock/internal/lima/limatest"
+)
+
+func TestStart(t *testing.T) {
+	const details = `"vm_type":"vz","arch":"aarch64","cpus":4,"memory_bytes":8589934592,"disk_bytes":42949672960}}` + "\n"
+	for _, tc := range []struct {
+		name       string
+		status     string
+		args       []string
+		wantStdout string
+		wantStderr string
+		wantCalled bool
+	}{
+		{
+			name:       "Stopped",
+			status:     "Stopped",
+			wantStdout: "Started instance \"paddock\"\n",
+			wantStderr: "==> Starting instance \"paddock\"...\n",
+			wantCalled: true,
+		},
+		{
+			name:       "other status is left to limactl",
+			status:     "Broken",
+			wantStdout: "Started instance \"paddock\"\n",
+			wantStderr: "==> Starting instance \"paddock\"...\n",
+			wantCalled: true,
+		},
+		{
+			name:       "already Running",
+			status:     "Running",
+			wantStdout: "Instance \"paddock\" is already running\n",
+		},
+		{
+			name:       "JSON",
+			status:     "Stopped",
+			args:       []string{"--json"},
+			wantStdout: `{"outcome":"started","instance":{"name":"paddock","vm_name":"paddock","status":"Running",` + details,
+			wantCalled: true,
+		},
+		{
+			name:       "already Running as JSON",
+			status:     "Running",
+			args:       []string{"--json"},
+			wantStdout: `{"outcome":"already_running","instance":{"name":"paddock","vm_name":"paddock","status":"Running",` + details,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := limatest.New(tc.status)
+			stdout, stderr, err := clitest.Run(context.Background(), newStartCommand(f), "", tc.args...)
+			if err != nil {
+				t.Fatalf("start %q = %v, want nil", tc.args, err)
+			}
+			if stdout != tc.wantStdout || stderr != tc.wantStderr {
+				t.Errorf("start %q printed %q, and %q to stderr, want %q and %q", tc.args, stdout, stderr, tc.wantStdout, tc.wantStderr)
+			}
+			if got := f.Called("Start"); got != tc.wantCalled {
+				t.Errorf("start %q called Start: %v, want %v", tc.args, got, tc.wantCalled)
+			}
+		})
+	}
+}
+
+func TestStartErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		client     *limatest.Fake
+		args       []string
+		wantCode   int
+		wantRun    string
+		wantReport bool
+	}{
+		{
+			name:     "no instance of that name",
+			client:   limatest.New("Running"),
+			args:     []string{"dev"},
+			wantCode: clierr.ExitNotFound,
+			wantRun:  "paddock instance create dev",
+		},
+		{
+			name:     "only another instance",
+			client:   limatest.NewNamed("dev", "Running"),
+			args:     []string{},
+			wantCode: clierr.ExitNotFound,
+			wantRun:  "paddock instance create",
+		},
+		{
+			name:     "invalid name",
+			client:   limatest.New("Running"),
+			args:     []string{""},
+			wantCode: clierr.ExitUsage,
+			wantRun:  "start --help",
+		},
+		{
+			name:     "named and provisioning fails",
+			client:   &limatest.Fake{VM: &lima.Instance{Name: "dev"}, FailedStep: "installing Go"},
+			args:     []string{"dev"},
+			wantCode: clierr.ExitRuntime,
+			wantRun:  "paddock instance stop dev && paddock instance start dev",
+		},
+		{
+			name:     "no instance",
+			client:   &limatest.Fake{},
+			wantCode: clierr.ExitNotFound,
+			wantRun:  "paddock instance create",
+		},
+		{
+			name:       "limactl fails",
+			client:     &limatest.Fake{VM: &lima.Instance{Name: "paddock"}, Errs: map[string]error{"Start": errors.New("boom")}},
+			wantCode:   clierr.ExitRuntime,
+			wantReport: true,
+		},
+		{
+			name:     "provisioning fails",
+			client:   &limatest.Fake{VM: &lima.Instance{Name: "paddock"}, FailedStep: "installing Go"},
+			wantCode: clierr.ExitRuntime,
+			wantRun:  "paddock instance stop && paddock instance start",
+		},
+		{
+			name:       "provisioning cannot be checked",
+			client:     &limatest.Fake{VM: &lima.Instance{Name: "paddock"}, Errs: map[string]error{"FailedProvisionStep": errors.New("boom")}},
+			wantCode:   clierr.ExitRuntime,
+			wantReport: true,
+		},
+		{
+			name:     "arguments",
+			client:   limatest.New("Stopped"),
+			args:     []string{"extra", "more"},
+			wantCode: clierr.ExitUsage,
+			wantRun:  "start --help",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stdout, _, err := clitest.Run(context.Background(), newStartCommand(tc.client), "", tc.args...)
+			var e *clierr.Error
+			if !errors.As(err, &e) {
+				t.Fatalf("start %q = %#v, want a *clierr.Error", tc.args, err)
+			}
+			if e.Code != tc.wantCode || e.Run != tc.wantRun || e.Report != tc.wantReport {
+				t.Errorf("start %q = %#v, want code %d, run %q and report %v", tc.args, e, tc.wantCode, tc.wantRun, tc.wantReport)
+			}
+			if stdout != "" {
+				t.Errorf("start %q printed %q, want nothing", tc.args, stdout)
+			}
+		})
+	}
+}
+
+func TestStartSucceedsWithoutDetails(t *testing.T) {
+	f := limatest.New("Stopped")
+	f.OnCall = func(string) { f.Errs = map[string]error{"Instance": errors.New("boom")} }
+	stdout, _, err := clitest.Run(context.Background(), newStartCommand(f), "", "--json")
+	want := `{"outcome":"started","instance":{"name":"paddock"}}` + "\n"
+	if err != nil || stdout != want {
+		t.Errorf("start --json = %v and printed %q, want nil and %q", err, stdout, want)
+	}
+}
+
+func TestStartInterrupted(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		args        []string
+		wantWarning bool
+	}{
+		{name: "text", wantWarning: true},
+		{name: "JSON", args: []string{"--json"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cause := errors.New("interrupted")
+			ctx, cancel := context.WithCancelCause(context.Background())
+			f := limatest.New(lima.StatusStopped)
+			f.Errs = map[string]error{"Start": errors.New("signal: interrupt")}
+			f.OnCall = func(string) { cancel(cause) }
+			_, stderr, err := clitest.Run(ctx, newStartCommand(f), "", tc.args...)
+			if !errors.Is(err, cause) {
+				t.Errorf("start %q = %v, want %v", tc.args, err, cause)
+			}
+			if got := strings.Contains(stderr, "may still be booting"); got != tc.wantWarning {
+				t.Errorf("start %q printed %q to stderr, want warning: %v", tc.args, stderr, tc.wantWarning)
+			}
+			if !tc.wantWarning && stderr != "" {
+				t.Errorf("start %q printed %q to stderr, want nothing", tc.args, stderr)
+			}
+		})
+	}
+}
+
+func TestStartNamed(t *testing.T) {
+	for _, tc := range []struct {
+		args                   []string
+		wantStdout, wantStderr string
+	}{
+		{[]string{"dev"}, "Started instance \"dev\"\n", "==> Starting instance \"dev\"...\n"},
+		{[]string{"dev", "--json"}, `{"outcome":"started","instance":{"name":"dev","vm_name":"paddock-dev","status":"Running","vm_type":"vz","arch":"aarch64","cpus":4,"memory_bytes":8589934592,"disk_bytes":42949672960}}` + "\n", ""},
+	} {
+		f := limatest.NewNamed("dev", "Stopped")
+		stdout, stderr, err := clitest.Run(context.Background(), newStartCommand(f), "", tc.args...)
+		if err != nil || stdout != tc.wantStdout || stderr != tc.wantStderr {
+			t.Errorf("start %q = %v and printed %q, and %q to stderr, want nil, %q and %q", tc.args, err, stdout, stderr, tc.wantStdout, tc.wantStderr)
+		}
+	}
+}
