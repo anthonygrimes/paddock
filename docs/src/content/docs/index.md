@@ -38,6 +38,6 @@ The exception is a project that was started in the VM. [`paddock project import`
 
 - [Working with projects](/paddock/guides/projects/): send commits, check on work, import a project from the VM, and start again.
 - [Reviewing changes](/paddock/guides/reviewing/): what a review shows, and what its warnings mean.
-- [Instances and templates](/paddock/guides/instances/): run several VMs, or bring your own template.
+- [Instances and templates](/paddock/guides/instances/): run several VMs, open their ports on your Mac, or bring your own template.
 - [Scripting](/paddock/guides/scripting/): JSON output and running without prompts.
-- Command reference: [`paddock instance`](/paddock/reference/instance/), [`paddock project`](/paddock/reference/project/) and [other commands](/paddock/reference/other-commands/).
+- Command reference: [`paddock instance`](/paddock/reference/instance/), [`paddock project`](/paddock/reference/project/), [`paddock port`](/paddock/reference/port/) and [other commands](/paddock/reference/other-commands/).

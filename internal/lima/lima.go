@@ -46,13 +46,13 @@ const MinVersion = "2.3.0"
 // ErrNotInstalled means limactl is not on PATH.
 var ErrNotInstalled = errors.New(Binary + " not found on PATH")
 
-// CommandError is a failed run of limactl.
+// CommandError is a failed run of limactl, or of ssh.
 type CommandError struct {
-	Output string // what limactl printed, trimmed and escaped
+	Output string // what it printed, trimmed and escaped
 	Err    error
 }
 
-// Error returns the cause, followed by limactl's output on its own lines.
+// Error returns the cause, followed by the program's output on its own lines.
 func (e *CommandError) Error() string {
 	if e.Output == "" {
 		return e.Err.Error()
@@ -81,10 +81,16 @@ func (c Client) run(ctx context.Context, stdin io.Reader, stdout, stderr io.Writ
 	if err != nil {
 		return err
 	}
+	return runProgram(ctx, path, killDelay(args), stdin, stdout, stderr, args...)
+}
+
+// runProgram runs the program at path. On cancellation it interrupts it, and kills
+// it if it has not ended after delay.
+func runProgram(ctx context.Context, path string, delay time.Duration, stdin io.Reader, stdout, stderr io.Writer, args ...string) error {
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
-	cmd.WaitDelay = killDelay(args)
+	cmd.WaitDelay = delay
 	return cmd.Run()
 }
 

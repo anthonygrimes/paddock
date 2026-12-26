@@ -29,7 +29,7 @@ export default defineConfig({
         },
         {
           label: 'Reference',
-          items: ['reference/instance', 'reference/project', 'reference/other-commands', 'reference/errors'],
+          items: ['reference/instance', 'reference/project', 'reference/port', 'reference/other-commands', 'reference/errors'],
         },
       ],
     }),

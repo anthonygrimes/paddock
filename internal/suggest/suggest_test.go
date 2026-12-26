@@ -14,6 +14,8 @@ func TestCommands(t *testing.T) {
 		{Project("add", "paddock"), "paddock project add"},
 		{Project("push", "dev", "../my app"), "paddock project push '../my app' --instance dev"},
 		{Project("add", "paddock", "a<b>", "--name", "<name>"), "paddock project add 'a<b>' --name <name>"},
+		{Port("remove", "paddock", "3000"), "paddock port remove 3000"},
+		{Port("add", "dev", "3000", "--host-port", "<port>"), "paddock port add 3000 --host-port <port> --instance dev"},
 		{RemoveProject("dev", ".github", "--yes"), "paddock project remove .github --yes --instance dev"},
 		{RemoveProject("dev", "-x", "--yes"), "paddock project remove --yes --instance dev -- -x"},
 		{ImportProject("paddock", "app", "", "--yes"), "paddock project import app --yes"},

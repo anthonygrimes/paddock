@@ -17,6 +17,7 @@ import (
 	"github.com/anthonygrimes/paddock/internal/cli/argcheck"
 	"github.com/anthonygrimes/paddock/internal/cli/doctor"
 	"github.com/anthonygrimes/paddock/internal/cli/instance"
+	"github.com/anthonygrimes/paddock/internal/cli/port"
 	"github.com/anthonygrimes/paddock/internal/cli/project"
 	"github.com/anthonygrimes/paddock/internal/cli/version"
 	"github.com/anthonygrimes/paddock/internal/clierr"
@@ -185,7 +186,7 @@ Commands use the one named "paddock" unless you name another.`,
 	root.SetUsageTemplate(root.UsageTemplate() + "\nDocumentation: " + docsURL + "\n")
 
 	root.SetHelpCommand(newHelpCommand())
-	root.AddCommand(doctor.New(), instance.New(), project.New(), version.New())
+	root.AddCommand(doctor.New(), instance.New(), port.New(), project.New(), version.New())
 	configureCompletion(root)
 	return root
 }

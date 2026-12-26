@@ -4,6 +4,7 @@ package complete
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/anthonygrimes/paddock/internal/cli/argcheck"
 	"github.com/anthonygrimes/paddock/internal/escape"
@@ -125,6 +126,27 @@ func ProjectArg(instance *string, others cobra.ShellCompDirective) cobra.Complet
 		var names []cobra.Completion
 		for _, p := range projects {
 			names = append(names, p.Name)
+		}
+		return names, noFiles
+	}
+}
+
+// PortArg completes a command's only argument with the forwarded ports of an
+// instance. instance is where the command's --instance is kept.
+func PortArg(instance *string) cobra.CompletionFunc {
+	return func(cmd *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		client := lima.Client{}
+		if len(args) > 0 {
+			return nil, noFiles
+		}
+		inst, err := preflight.Instance(cmd.Context(), client, *instance)
+		if err != nil {
+			return nil, noFiles
+		}
+		ports, _ := client.Ports(cmd.Context(), inst)
+		var names []cobra.Completion
+		for _, p := range ports {
+			names = append(names, cobra.CompletionWithDesc(strconv.Itoa(p.Guest), "from "+p.HostAddr()))
 		}
 		return names, noFiles
 	}

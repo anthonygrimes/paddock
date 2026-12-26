@@ -1,6 +1,6 @@
 ---
 title: Instances and templates
-description: Run more than one VM, see what is in the default one, and use your own Lima template.
+description: Run more than one VM, see what is in the default one, open its ports on your Mac, and use your own Lima template.
 ---
 
 An instance is a Lima VM that paddock manages. Commands use the one named `paddock` unless you name another.
@@ -15,7 +15,7 @@ paddock instance start dev
 paddock instance connect dev
 ```
 
-For `paddock project` commands, use `--instance`:
+For `paddock project` and `paddock port` commands, use `--instance`:
 
 ```sh
 paddock project add --instance dev
@@ -49,12 +49,33 @@ npx playwright install chromium
 
 The system libraries that it needs are already installed.
 
+## Open a port on your Mac
+
+To reach a server that runs in the VM, such as a web app on port 3000, forward its port:
+
+```sh
+paddock port add 3000
+```
+
+It is now at `http://127.0.0.1:3000`. If that port is taken on your Mac, choose another with `--host-port 8080`.
+
+The port stays open in the background until the instance stops or you remove it:
+
+```sh
+paddock port list
+paddock port remove 3000
+```
+
+:::caution
+Whatever listens on that port in the VM answers on your Mac. Treat it like any other code from the VM, and remove the port when you are done.
+:::
+
 ## How it is kept apart
 
 The built-in template sets up the VM so that:
 
 - none of your Mac's folders are mounted in it
-- ports that it listens on are not opened on your Mac
+- ports that it listens on are not opened on your Mac, unless you [open one yourself](#open-a-port-on-your-mac)
 - your SSH keys and SSH agent are not shared with it
 - your Mac's proxy settings are not copied to it
 
