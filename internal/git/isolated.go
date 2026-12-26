@@ -59,8 +59,8 @@ func (r Repo) NewIsolated(ctx context.Context, dir string) (Repo, error) {
 	if strings.Contains(objects, "\n") {
 		return Repo{}, errors.New("the repository's path has a newline in it")
 	}
-	if err := start(ctx, nil, io.Discard, filepath.Dir(dir), isolatedEnviron(),
-		"init", "--quiet", "--bare", "--template=", "--object-format="+format, dir); err != nil {
+	repo, err := NewIsolated(ctx, dir, format)
+	if err != nil {
 		return Repo{}, err
 	}
 	info := filepath.Join(dir, "objects", "info")
@@ -70,7 +70,28 @@ func (r Repo) NewIsolated(ctx context.Context, dir string) (Repo, error) {
 	if err := os.WriteFile(filepath.Join(info, "alternates"), []byte(objects+"\n"), 0o600); err != nil {
 		return Repo{}, err
 	}
+	return repo, nil
+}
+
+// NewIsolated is [Repo.NewIsolated] for a repository that reads no other one's
+// objects. format is its object format, such as "sha1".
+func NewIsolated(ctx context.Context, dir, format string) (Repo, error) {
+	if err := start(ctx, nil, io.Discard, filepath.Dir(dir), isolatedEnviron(),
+		"init", "--quiet", "--bare", "--template=", "--object-format="+format, dir); err != nil {
+		return Repo{}, err
+	}
 	return Repo{isolated: dir}, nil
+}
+
+// Export writes the files of a commit in an isolated repository to dir, an
+// absolute path of an empty folder. Submodules become empty folders. It runs no
+// hooks, and none of the filters in the user's settings.
+func (r Repo) Export(ctx context.Context, commit, dir string) error {
+	if r.isolated == "" {
+		return errors.New("only an isolated repository can be exported")
+	}
+	_, err := r.run(ctx, "--work-tree="+dir, "read-tree", "--reset", "-u", commit)
+	return err
 }
 
 // fetchArgs fetch one ref and nothing else, whatever the user's settings are.

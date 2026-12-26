@@ -4,6 +4,7 @@ package suggest
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/anthonygrimes/paddock/internal/instancename"
@@ -34,10 +35,30 @@ func Project(verb, instance string, args ...string) string {
 
 // RemoveProject returns the command that removes the project called name.
 func RemoveProject(instance, name string, flags ...string) string {
-	if strings.HasPrefix(name, "-") {
-		return Project("remove", instance, flags...) + " -- " + name
+	return named("remove", instance, []string{name}, flags)
+}
+
+// ImportProject returns the command that imports the project called name to path,
+// or to the default place if that is "".
+func ImportProject(instance, name, path string, flags ...string) string {
+	args := []string{name}
+	if path != "" {
+		args = append(args, path)
 	}
-	return Project("remove", instance, append([]string{name}, flags...)...)
+	return named("import", instance, args, flags)
+}
+
+// named returns a command whose arguments, of which the first is a project's
+// name, may look like flags.
+func named(verb, instance string, args, flags []string) string {
+	if !slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "-") }) {
+		return Project(verb, instance, append(args, flags...)...)
+	}
+	s := Project(verb, instance, flags...) + " --"
+	for _, arg := range args {
+		s += " " + Quote(arg)
+	}
+	return s
 }
 
 // PathArgs returns path as arguments for [Project]: none if it is the current

@@ -98,21 +98,7 @@ are printed to stderr as JSON.`,
 			}
 			return nil
 		},
-		ValidArgsFunction: func(cmd *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
-			if len(args) > 0 {
-				return nil, cobra.ShellCompDirectiveNoFileComp
-			}
-			// There is nowhere to show an error, so suggest nothing.
-			if _, err := preflight.RunningInstance(cmd.Context(), client, opts.instance); err != nil {
-				return nil, cobra.ShellCompDirectiveNoFileComp
-			}
-			projects, _ := client.Projects(cmd.Context(), opts.instance)
-			var names []cobra.Completion
-			for _, p := range projects {
-				names = append(names, p.Name)
-			}
-			return names, cobra.ShellCompDirectiveNoFileComp
-		},
+		ValidArgsFunction: complete.ProjectArg(&opts.instance, cobra.ShellCompDirectiveNoFileComp),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := argcheck.InstanceFlag(cmd, opts.instance); err != nil {
 				return err
@@ -162,7 +148,7 @@ func (r remover) run(ctx context.Context) error {
 	}
 	var sent string
 	if recorded {
-		sent = record.Sent
+		sent = record.Anchor()
 	}
 	state, err := r.client.ProjectState(ctx, r.opts.instance, r.name, sent, "")
 	if err != nil {

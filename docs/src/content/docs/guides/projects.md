@@ -1,9 +1,9 @@
 ---
 title: Working with projects
-description: Send commits to a VM, check on the work there, start again, and clean up.
+description: Send commits to a VM, check on the work there, import a project from it, start again, and clean up.
 ---
 
-A project is a copy of one of your git repositories, in `~/projects/<name>` in the VM. Run these commands inside the repository on your Mac, with the instance running.
+A project is a copy of one of your git repositories, in `~/projects/<name>` in the VM.
 
 ## What is sent
 
@@ -58,6 +58,39 @@ cd ~/projects/<name>
 git merge host/<branch>
 ```
 
+## Import a project that was started in the VM
+
+If you or an agent started a project in `~/projects/<name>` in the VM, copy it to your Mac:
+
+```sh
+paddock project import <name>
+```
+
+This lists the files, asks you to confirm, and copies them to a new git repository. Uncommitted files are included; ignored ones are not.
+
+The repository goes in a new folder, named after the project, in the current directory. To put it elsewhere, add a path, such as `paddock project import <name> ~/code/app`. Existing files are never overwritten.
+
+:::caution
+The files have not been [reviewed](/paddock/guides/reviewing/), and may run code on your Mac. Check the list before you confirm, above all the files that come first.
+:::
+
+The git history stays in the VM, so commit the files yourself:
+
+```sh
+cd <name>
+git add --all && git commit
+```
+
+To keep working on the project in the VM, make its copy there match your commit:
+
+```sh
+paddock project reset
+```
+
+`reset` keeps the VM's old commits as a backup. From then on `push`, `review` and `pull` work as for any other project.
+
+If the project has no commits in the VM, paddock cannot recognize it later. Instead of `reset`, run `paddock project remove <name>`, then `paddock project add --name <name>`.
+
 ## Start again
 
 To discard the VM's work and match your current branch:
@@ -82,6 +115,6 @@ This deletes the project's folder in the VM, with all work in it, and cannot be 
 
 ## Look before you act
 
-`add`, `push`, `pull`, `reset` and `remove` all take `--preview`, which shows what would happen and changes nothing.
+`add`, `push`, `pull`, `import`, `reset` and `remove` all take `--preview`, which shows what would happen and changes nothing.
 
 For every flag, see the [`paddock project` reference](/paddock/reference/project/).

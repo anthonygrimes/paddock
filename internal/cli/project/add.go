@@ -203,9 +203,12 @@ func (a adder) command(verb string, args ...string) string {
 // project: it has neither this repository nor another project called name.
 func (a adder) checkFree(ctx context.Context, name string, record transfer.Record, recorded bool) error {
 	if recorded {
-		state, err := a.state(ctx, record.Project, record.Sent)
+		state, err := a.state(ctx, record.Project, record.Anchor())
 		if err != nil {
 			return err
+		}
+		if state.HasCommit && record.Sent == "" {
+			return clierr.Conflict(nil, a.command("reset"), "this repository was imported from project %q in instance %q; reset that project to send it your commits", record.Project, a.opts.instance)
 		}
 		if state.HasCommit {
 			return clierr.Conflict(nil, a.command("push"), "this repository is already in instance %q, as project %q; push to it to send new commits", a.opts.instance, record.Project)

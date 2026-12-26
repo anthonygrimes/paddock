@@ -31,15 +31,20 @@ func (r Repo) Branches(ctx context.Context) ([]string, error) {
 	return names, err
 }
 
+// CheckBranchName returns [ErrBranchName] if there cannot be a branch called name.
+func CheckBranchName(ctx context.Context, name string) error {
+	_, err := run(ctx, "", "check-ref-format", "refs/heads/"+name)
+	if exitedWith(err, 1) || strings.HasPrefix(name, "-") {
+		return ErrBranchName
+	}
+	return err
+}
+
 // BranchCommit returns the commit at the tip of a local branch. ok is false if
 // there is no such branch or it has no commits. The error is ErrBranchName if
 // there cannot be one.
 func (r Repo) BranchCommit(ctx context.Context, branch string) (commit string, ok bool, err error) {
-	_, err = r.run(ctx, "check-ref-format", "refs/heads/"+branch)
-	if exitedWith(err, 1) || strings.HasPrefix(branch, "-") {
-		return "", false, ErrBranchName
-	}
-	if err != nil {
+	if err := CheckBranchName(ctx, branch); err != nil {
 		return "", false, err
 	}
 	commit, err = r.run(ctx, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch+"^{commit}")

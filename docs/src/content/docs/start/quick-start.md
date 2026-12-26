@@ -24,6 +24,8 @@ paddock project add
 
 Only committed work is sent, along with the branch's full history. To see what would be sent first, add `--preview`.
 
+If the project was started in the VM instead, [import it](/paddock/guides/projects/#import-a-project-that-was-started-in-the-vm).
+
 :::caution
 A secret that was ever committed to the branch is in its history, and the VM has internet access.
 :::

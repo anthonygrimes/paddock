@@ -9,10 +9,15 @@ import (
 	"github.com/anthonygrimes/paddock/internal/projectname"
 )
 
-// The kinds of refs in a record. Each has one for a branch: <kind>/<branch>.
+// The kinds of refs in a record. Sent and accepted have one for each branch:
+// <kind>/<branch>.
 const (
 	sent     = "sent"
 	accepted = "accepted"
+	// An imported ref's name ends in a commit instead of a branch: the last one
+	// that the project in the VM had. The host does not have it, so the ref points
+	// at an empty tree.
+	imported = "imported"
 )
 
 // refPrefix starts the names of all refs about projects in an instance.
@@ -35,7 +40,11 @@ var (
 type Record struct {
 	Project string
 	// Sent is a commit that was sent, which the project in the VM should have.
+	// It is "" if the project was only imported.
 	Sent string
+	// Imported is a commit that the project in the VM had when it was imported from
+	// there, or "" if it was not, or was reset since.
+	Imported string
 	// Known are the commits that were sent or accepted. The host's repository has
 	// all of them.
 	Known []string
@@ -44,7 +53,7 @@ type Record struct {
 
 type recordRef struct {
 	git.Ref
-	kind   string // "sent" or "accepted"
+	kind   string // "sent", "accepted" or "imported"
 	branch string
 }
 
@@ -68,11 +77,33 @@ func ReadRecord(ctx context.Context, repo git.Repo, instance string) (rec Record
 		if kind == sent && rec.Sent == "" {
 			rec.Sent = ref.Object
 		}
+		if kind == imported && git.IsHash(branch) {
+			rec.Imported = branch
+		}
 		if (kind == sent || kind == accepted) && !slices.Contains(rec.Known, ref.Object) {
 			rec.Known = append(rec.Known, ref.Object)
 		}
 	}
-	return rec, rec.Sent != "", nil
+	return rec, rec.Anchor() != "", nil
+}
+
+// Anchor returns a commit that the project in the VM should have, by which to
+// recognize it.
+func (r Record) Anchor() string {
+	if r.Sent != "" {
+		return r.Sent
+	}
+	return r.Imported
+}
+
+// RecordImported records in repo that its files were imported from a project whose
+// last commit was head.
+func RecordImported(ctx context.Context, repo git.Repo, instance, project, head string) error {
+	tree, err := repo.EmptyTree(ctx)
+	if err != nil {
+		return err
+	}
+	return repo.UpdateRefs(ctx, []git.Ref{{Name: RefPrefix(instance, project) + imported + "/" + head, Object: tree}}, nil)
 }
 
 // Forget deletes the record.
@@ -100,10 +131,14 @@ func (r Record) at(kind, branch string) string {
 }
 
 // ForgetUnmerged deletes the record of work that was accepted but is not in
-// commit's history, so that it is reviewed again if it comes back.
+// commit's history, so that it is reviewed again if it comes back. It also deletes
+// that of an import, which is no longer needed once a commit was sent.
 func (r Record) ForgetUnmerged(ctx context.Context, repo git.Repo, commit string) error {
 	var remove []string
 	for _, ref := range r.refs {
+		if ref.kind == imported {
+			remove = append(remove, ref.Name)
+		}
 		if ref.kind != accepted {
 			continue
 		}

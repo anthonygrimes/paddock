@@ -116,6 +116,19 @@ func (Client) Open(ctx context.Context, dir string) (Repo, error) {
 	return Repo{Root: root}, nil
 }
 
+// Init makes a repository in dir, which must exist, as the user's git does. branch
+// is its first branch, or "" for the user's default. format is its object format.
+func (Client) Init(ctx context.Context, dir, branch, format string) (Repo, error) {
+	args := []string{"init", "--quiet", "--object-format=" + format}
+	if branch != "" {
+		args = append(args, "--initial-branch="+branch)
+	}
+	if _, err := run(ctx, dir, args...); err != nil {
+		return Repo{}, err
+	}
+	return Repo{Root: dir}, nil
+}
+
 // Repo is a repository on the host.
 type Repo struct {
 	Root string // the top of its working tree, or "" if it is isolated

@@ -66,6 +66,9 @@ git merge paddock/<branch>
 `paddock project push` sends your later commits, `paddock project status` shows what
 there is to review and push, and `paddock project reset` discards the VM's work.
 
+`paddock project import <name>` copies a project that was started in the VM to a new git
+repository on your machine, without its history.
+
 Every command has examples in its `--help`. Those that return data take `--json`,
 which prints errors as JSON too.
 

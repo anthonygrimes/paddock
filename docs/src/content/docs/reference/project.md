@@ -7,7 +7,7 @@ tableOfContents:
 
 These commands manage projects: copies of your git repositories, in `~/projects/<name>` in the VM. The instance must be running.
 
-A `[path]` is that of the git repository on your Mac. Without one, commands use the repository that holds the current directory. All of them also take the [global flags](/paddock/reference/other-commands/#global-flags).
+Except for `import`, a `[path]` is that of the git repository on your Mac. Without one, commands use the repository that holds the current directory. All of them also take the [global flags](/paddock/reference/other-commands/#global-flags).
 
 For a walkthrough, see [Working with projects](/paddock/guides/projects/) and [Reviewing changes](/paddock/guides/reviewing/).
 
@@ -153,6 +153,41 @@ paddock project pull --branch ai/login --commit <hash>
 paddock project pull --commit <hash> --preview
 ```
 
+## import
+
+Copy a project that was started in an instance to a new git repository on your Mac.
+
+```sh
+paddock project import <name> [path] [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--branch <branch>` | Import the files in that branch's last commit. Default: the files as they are now |
+| `--instance <name>` | The instance that has the project. Default: `paddock` |
+| `-n`, `--preview` | List what would be imported, without writing it |
+| `-y`, `--yes` | Import without asking |
+| `--no-input` | Do not ask anything. Fail if confirmation is needed |
+| `--json` | Print the outcome as JSON |
+
+`[path]` is where the new repository goes. Default: a folder with the project's name in the current directory. `import` never overwrites files: the path must not exist, or be an empty folder.
+
+Uncommitted and new files are imported too, but not those that git ignores. The project need not have commits, or be a git repository. The contents of submodules, and of repositories inside the project, are not imported. Nothing in the VM is changed.
+
+The git history is not copied. `import` runs `git init` but commits nothing, so commit the files yourself.
+
+`import` lists the files, with [those that could run code](/paddock/guides/reviewing/#files-that-need-a-closer-look) first, then asks you to confirm. Reviewing changes is not possible via import.
+
+To keep working on the project in the VM, commit the files on your Mac, then [`reset`](#reset) the project. Until then, `review`, `pull`, `push` and `status` fail in the new repository.
+
+```sh
+# See what will be imported, then confirm to copy it to ./my-app
+paddock project import my-app
+
+# Import what was committed to main to another folder, without being asked
+paddock project import my-app ~/code/app --branch main --yes
+```
+
 ## reset
 
 Discard a project's work in its instance, and make it match a branch on your Mac.
@@ -223,7 +258,7 @@ paddock project remove [name] [flags]
 | `--no-input` | Do not ask anything. Fail if confirmation is needed |
 | `--json` | Print the outcome as JSON |
 
-Unlike the other commands, `remove` takes the project's name, not a path. Without one, that is the project that the current repository was added as.
+Like `import`, but unlike the other commands, `remove` takes the project's name, not a path. Without one, that is the project that the current repository was added as.
 
 This cannot be undone. `remove` shows what will be deleted, including how much work exists only in the VM, then asks you to confirm. Your repository keeps all of its files, branches and commits. If you run `remove` inside it, the refs that `add` made under `refs/paddock/` are deleted too.
 
