@@ -66,6 +66,9 @@ git merge paddock/<branch>
 `paddock project push` sends your later commits, `paddock project status` shows what
 there is to review and push, and `paddock project reset` discards the VM's work.
 
+`paddock port add 3000` opens port 3000 of the VM at `127.0.0.1:3000` on your machine, until you
+run `paddock port remove 3000` or the instance stops.
+
 `paddock project import <name>` copies a project that was started in the VM to a new git
 repository on your machine, without its history.
 

@@ -62,6 +62,18 @@ func TestExecute(t *testing.T) {
 			wantStderr: `did you mean "project"?`,
 		},
 		{
+			name:       "port verb without its noun",
+			args:       []string{"forward"},
+			wantCode:   clierr.ExitUsage,
+			wantStderr: `did you mean "port"?`,
+		},
+		{
+			name:       "another word for a port verb",
+			args:       []string{"port", "unbind"},
+			wantCode:   clierr.ExitUsage,
+			wantStderr: `did you mean "remove"?`,
+		},
+		{
 			name:       "unknown subcommand",
 			args:       []string{"instance", "statsu"},
 			wantCode:   clierr.ExitUsage,

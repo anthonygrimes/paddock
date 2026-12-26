@@ -2,6 +2,7 @@
 package argcheck
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/anthonygrimes/paddock/internal/clierr"
@@ -104,6 +105,28 @@ func checkInstance(cmd *cobra.Command, name, use string) error {
 		return clierr.Usage(nil, use+short, "instance names cannot start with %q, which paddock adds to the Lima VM's name itself; use %q", instancename.Prefix, short)
 	}
 	return clierr.Usage(nil, help, "invalid instance name %q: use up to %d lowercase letters and digits, with single hyphens between them", name, instancename.MaxLen)
+}
+
+// Port is a cobra.PositionalArgs that accepts exactly one port.
+func Port(cmd *cobra.Command, args []string) error {
+	help := cmd.CommandPath() + " --help"
+	if len(args) == 0 {
+		return clierr.Usage(nil, help, "%s needs a port of the instance, such as 3000", cmd.Name())
+	}
+	if len(args) > 1 {
+		return clierr.Usage(nil, help, "%s takes one port, got %q", cmd.Name(), strings.Join(args, " "))
+	}
+	_, err := ParsePort(cmd, args[0])
+	return err
+}
+
+// ParsePort returns the port that s, given to cmd, stands for, or a usage error.
+func ParsePort(cmd *cobra.Command, s string) (int, error) {
+	port, err := strconv.Atoi(s)
+	if err != nil || port < 1 || port > 65535 || strconv.Itoa(port) != s {
+		return 0, clierr.Usage(nil, cmd.CommandPath()+" --help", "invalid port %q: use a number from 1 to 65535", s)
+	}
+	return port, nil
 }
 
 // ProjectName returns a usage error for cmd unless name can be a project's name.

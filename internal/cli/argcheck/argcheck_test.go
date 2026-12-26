@@ -35,6 +35,22 @@ func TestArgs(t *testing.T) {
 			wantMsg: `start takes no arguments, got "a b"`,
 			wantRun: "paddock start --help",
 		},
+		{name: "Port", check: Port, cmd: child, args: []string{"65535"}},
+		{
+			name:    "Port without args",
+			check:   Port,
+			cmd:     child,
+			wantMsg: "start needs a port of the instance, such as 3000",
+			wantRun: "paddock start --help",
+		},
+		{
+			name:    "Port with two",
+			check:   Port,
+			cmd:     child,
+			args:    []string{"1", "2"},
+			wantMsg: `start takes one port, got "1 2"`,
+			wantRun: "paddock start --help",
+		},
 		{name: "Subcommand without args", check: Subcommand, cmd: parent},
 		{
 			name:    "Subcommand with typo",
@@ -99,6 +115,19 @@ func TestInstance(t *testing.T) {
 		var e *clierr.Error
 		if !errors.As(err, &e) || e.Code != clierr.ExitUsage || e.Run != tc.wantRun {
 			t.Errorf("Instance(%q) = %#v, want a usage error with run %q", tc.args, err, tc.wantRun)
+		}
+	}
+}
+
+func TestParsePort(t *testing.T) {
+	_, cmd := newTree()
+	for s, want := range map[string]int{
+		"1": 1, "3000": 3000, "65535": 65535,
+		"": 0, "0": 0, "-1": 0, "65536": 0, "080": 0, "+80": 0, "http": 0, "8080:3000": 0,
+	} {
+		got, err := ParsePort(cmd, s)
+		if got != want || (clierr.ExitCode(err) == clierr.ExitUsage) != (want == 0) {
+			t.Errorf("ParsePort(%q) = %d, %v, want %d", s, got, err, want)
 		}
 	}
 }

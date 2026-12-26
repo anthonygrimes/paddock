@@ -23,7 +23,17 @@ func Instance(verb, name string, flags ...string) string {
 // Project returns the "paddock project" command that applies verb in an
 // instance. It leaves out the default instance, and quotes args if needed.
 func Project(verb, instance string, args ...string) string {
-	words := []string{"paddock project", verb}
+	return inInstance("project", verb, instance, args)
+}
+
+// Port returns the "paddock port" command that applies verb in an instance. It
+// leaves out the default instance, and quotes args if needed.
+func Port(verb, instance string, args ...string) string {
+	return inInstance("port", verb, instance, args)
+}
+
+func inInstance(noun, verb, instance string, args []string) string {
+	words := []string{"paddock " + noun, verb}
 	for _, arg := range args {
 		words = append(words, Quote(arg))
 	}

@@ -14,13 +14,28 @@ import (
 const limactl = `vm='%s'
 case "$1 $2" in
 "list --quiet") echo "$(cat "$vm/name")" ;;
-"list --json") printf '{"name":"%%s","status":"%%s"}\n' "${3:-$(cat "$vm/name")}" "$(cat "$vm/status")" ;;
+"list --json") printf '{"name":"%%s","status":"%%s","dir":"%%s","sshConfigFile":"%%s/ssh.config"}\n' "${3:-$(cat "$vm/name")}" "$(cat "$vm/status")" "$vm" "$vm" ;;
 "shell --workdir=/")
 	[ "$3" = "$(cat "$vm/name")" ] || exit 1
 	shift 3
 	[ -e "$vm/profile" ] && . "$vm/profile"
 	cd / && HOME="$vm/home" GIT_CONFIG_GLOBAL="$vm/home/.gitconfig" exec "$@" ;;
 *) echo "unexpected: limactl $*" >&2; exit 1 ;;
+esac
+`
+
+// ssh stands in for the real one, as far as forwarding ports goes: it makes and
+// deletes control sockets, which here are plain files. An empty one is dead.
+const ssh = `vm='%s'
+echo "$*" >>"$vm/ssh.log"
+[ -e "$vm/ssh-error" ] && { cat "$vm/ssh-error" >&2; exit 255; }
+[ "$1 $3" = "-F -S" ] || exit 1
+socket=$4
+case "$5 $6" in
+"-O check") [ -s "$socket" ] || exit 255 ;;
+"-O exit") [ -s "$socket" ] && rm "$socket" ;;
+"-f -N") [ ! -e "$socket" ] && echo live >"$socket" ;;
+*) exit 1 ;;
 esac
 `
 
@@ -31,6 +46,9 @@ type VM struct {
 	// Home is the home directory in the instance.
 	Home string
 }
+
+// Dir returns the instance's folder on the host.
+func (vm VM) Dir() string { return vm.dir }
 
 // Program puts a shell script called name first on PATH, and returns the folder
 // that it is in.
@@ -63,6 +81,18 @@ func Install(t *testing.T) VM {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	return vm
 }
+
+// InstallSSH puts an ssh on PATH that pretends to forward ports.
+func (vm VM) InstallSSH() {
+	vm.t.Helper()
+	Program(vm.t, "ssh", fmt.Sprintf(ssh, vm.dir))
+}
+
+// SetName renames the instance's VM.
+func (vm VM) SetName(name string) { vm.write("name", name) }
+
+// FailSSH makes ssh fail and print message.
+func (vm VM) FailSSH(message string) { vm.write("ssh-error", message) }
 
 // SetStatus sets the instance's status.
 func (vm VM) SetStatus(status string) { vm.write("status", status) }

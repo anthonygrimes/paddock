@@ -1,13 +1,16 @@
 package complete_test
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/anthonygrimes/paddock/internal/cli/clitest"
 	"github.com/anthonygrimes/paddock/internal/cli/instance"
+	"github.com/anthonygrimes/paddock/internal/cli/port"
 	"github.com/anthonygrimes/paddock/internal/cli/project"
 	"github.com/anthonygrimes/paddock/internal/lima/limatest"
 	"github.com/spf13/cobra"
@@ -26,7 +29,7 @@ func gitIn(t *testing.T, dir string, args ...string) {
 func complete(t *testing.T, args ...string) []string {
 	t.Helper()
 	root := &cobra.Command{Use: "paddock"}
-	root.AddCommand(instance.New(), project.New())
+	root.AddCommand(instance.New(), port.New(), project.New())
 	stdout, _, err := clitest.Run(t.Context(), root, "", append([]string{cobra.ShellCompNoDescRequestCmd}, args...)...)
 	if err != nil {
 		t.Fatalf("completing %q = %v", args, err)
@@ -63,6 +66,15 @@ func TestCompletion(t *testing.T) {
 	check([]string{"dev", "main"}, "project", "push", "--branch", "")
 	check([]string{"ai/x", "main"}, "project", "review", "--branch", "")
 	check([]string{"app"}, "project", "remove", "")
+
+	vm.InstallSSH()
+	if err := os.WriteFile(filepath.Join(vm.Dir(), "1f900bb8"), []byte("live"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check([]string{"3000"}, "port", "remove", "")
+	check(nil, "port", "remove", "3000", "")
+	check(nil, "port", "add", "")
+	check(nil, "port", "add", "--host-port", "")
 
 	// There is nowhere to show an error.
 	vm.SetStatus("Stopped")

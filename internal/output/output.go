@@ -57,6 +57,20 @@ func NewProject(instance, name, branch, commit string) Project {
 	return Project{Name: name, Instance: instance, Path: lima.ProjectPath(name), Branch: branch, Commit: commit}
 }
 
+// Port is how --json output describes a port of an instance.
+type Port struct {
+	Instance string `json:"instance"`
+	Port     int    `json:"port"` // in the instance
+	// The host's address and port are left out if the port is not forwarded.
+	HostIP   string `json:"host_ip,omitempty"`
+	HostPort int    `json:"host_port,omitempty"`
+}
+
+// NewPort returns a forwarded port in the form paddock prints.
+func NewPort(instance string, p lima.Port) Port {
+	return Port{Instance: instance, Port: p.Guest, HostIP: lima.HostIP, HostPort: p.Host}
+}
+
 // WriteJSON writes v to w as JSON on one line.
 func WriteJSON(w io.Writer, v any) error {
 	return json.NewEncoder(w).Encode(v)
