@@ -54,7 +54,9 @@ jobs:
           go build -trimpath -ldflags "-X github.com/anthonygrimes/paddock/internal/buildinfo.version=0.0.0-ci" -o "$RUNNER_TEMP/paddock" .
           test "$("$RUNNER_TEMP/paddock" version --json | jq -r .version)" = 0.0.0-ci
       - name: Check for known vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+        run: |
+          version="$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' .github/govulncheck-version)"
+          go run "golang.org/x/vuln/cmd/govulncheck@$version" ./...
 
   lima-template:
     runs-on: macos-latest
