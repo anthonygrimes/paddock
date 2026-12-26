@@ -143,7 +143,7 @@ func (r resetter) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	record, _, err := transfer.FindProject(ctx, r.client, src.Repo, r.opts.instance, r.path, "")
+	record, _, err := transfer.FindResettable(ctx, r.client, src.Repo, r.opts.instance, r.path, "")
 	if err != nil {
 		return err
 	}

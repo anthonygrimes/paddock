@@ -32,9 +32,11 @@ Code only moves when you run a `paddock project` command on your Mac. The VM can
 
 Work comes back as commits. You review them first, and they become a branch in your repository only once you accept them. Nothing is merged for you.
 
+The exception is a project that was started in the VM. [`paddock project import`](/paddock/guides/projects/#import-a-project-that-was-started-in-the-vm) copies its files to a new repository on your Mac, without its history or a review. It lists the files and asks you first.
+
 ## Find your way around
 
-- [Working with projects](/paddock/guides/projects/): send commits, check on work, and start again.
+- [Working with projects](/paddock/guides/projects/): send commits, check on work, import a project from the VM, and start again.
 - [Reviewing changes](/paddock/guides/reviewing/): what a review shows, and what its warnings mean.
 - [Instances and templates](/paddock/guides/instances/): run several VMs, or bring your own template.
 - [Scripting](/paddock/guides/scripting/): JSON output and running without prompts.

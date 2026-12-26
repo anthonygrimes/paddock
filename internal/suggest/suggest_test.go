@@ -16,6 +16,8 @@ func TestCommands(t *testing.T) {
 		{Project("add", "paddock", "a<b>", "--name", "<name>"), "paddock project add 'a<b>' --name <name>"},
 		{RemoveProject("dev", ".github", "--yes"), "paddock project remove .github --yes --instance dev"},
 		{RemoveProject("dev", "-x", "--yes"), "paddock project remove --yes --instance dev -- -x"},
+		{ImportProject("paddock", "app", "", "--yes"), "paddock project import app --yes"},
+		{ImportProject("dev", "-x", "a b", "--yes"), "paddock project import --yes --instance dev -- -x 'a b'"},
 		{Quote("it's"), `'it'\''s'`},
 	} {
 		if tc.got != tc.want {

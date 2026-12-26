@@ -10,6 +10,7 @@ import (
 	"github.com/anthonygrimes/paddock/internal/git"
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/preflight"
+	"github.com/anthonygrimes/paddock/internal/projectname"
 	"github.com/anthonygrimes/paddock/internal/transfer"
 	"github.com/spf13/cobra"
 )
@@ -78,15 +79,55 @@ func InstanceBranchFlag(cmd *cobra.Command, instance *string) {
 		if _, err := preflight.RunningInstance(ctx, client, *instance); err != nil {
 			return nil, noFiles
 		}
-		branches, _ := client.ProjectBranches(ctx, *instance, record.Project)
+		return projectBranches(ctx, *instance, record.Project), noFiles
+	})
+}
+
+// ProjectBranchFlag completes cmd's --branch with the branches in the VM of the
+// project whose name is cmd's first argument. instance is where cmd's --instance
+// is kept.
+func ProjectBranchFlag(cmd *cobra.Command, instance *string) {
+	register(cmd, "branch", func(cmd *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		if len(args) == 0 || !projectname.Valid(args[0]) {
+			return nil, noFiles
+		}
+		if _, err := preflight.RunningInstance(cmd.Context(), lima.Client{}, *instance); err != nil {
+			return nil, noFiles
+		}
+		return projectBranches(cmd.Context(), *instance, args[0]), noFiles
+	})
+}
+
+func projectBranches(ctx context.Context, instance, project string) []cobra.Completion {
+	branches, _ := lima.Client{}.ProjectBranches(ctx, instance, project)
+	var names []cobra.Completion
+	for _, b := range branches {
+		if escape.Line(b) == b {
+			names = append(names, b)
+		}
+	}
+	return names
+}
+
+// ProjectArg completes a command's first argument with the names of the projects
+// in an instance. instance is where the command's --instance is kept, and others
+// says how to complete the arguments after it.
+func ProjectArg(instance *string, others cobra.ShellCompDirective) cobra.CompletionFunc {
+	return func(cmd *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		if len(args) > 0 {
+			return nil, others
+		}
+		client := lima.Client{}
+		if _, err := preflight.RunningInstance(cmd.Context(), client, *instance); err != nil {
+			return nil, noFiles
+		}
+		projects, _ := client.Projects(cmd.Context(), *instance)
 		var names []cobra.Completion
-		for _, b := range branches {
-			if escape.Line(b) == b {
-				names = append(names, b)
-			}
+		for _, p := range projects {
+			names = append(names, p.Name)
 		}
 		return names, noFiles
-	})
+	}
 }
 
 func register(cmd *cobra.Command, flag string, f cobra.CompletionFunc) {

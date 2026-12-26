@@ -15,12 +15,13 @@ Keys in the JSON output may be added, but are never renamed or removed.
 
 ## Run without prompts
 
-Some commands ask before they delete anything. They do not ask with `--json` or `--no-input`, when `CI` is set, or when stdin or stderr is not a terminal. They fail instead, unless you confirm up front:
+Some commands ask before they delete anything, or before they import files from the VM. They do not ask with `--json` or `--no-input`, when `CI` is set, or when stdin or stderr is not a terminal. They fail instead, unless you confirm up front:
 
 | Command | Confirm with |
 | --- | --- |
 | `paddock instance create --overwrite` | `--confirm <name>` |
 | `paddock instance destroy` | `--confirm <name>` |
+| `paddock project import` | `--yes` |
 | `paddock project reset` | `--yes` |
 | `paddock project remove` | `--yes` |
 

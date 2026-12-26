@@ -34,6 +34,10 @@ func (f *File) flag(level Level, format string, args ...any) {
 	}
 }
 
+// Submodule reports whether the file is a submodule, or a repository inside of
+// another, whose contents are not there.
+func (f File) Submodule() bool { return f.NewMode == modeSubmodule }
+
 // maxRead is how much of a symlink or package.json is read.
 const maxRead = 1 << 20
 

@@ -21,7 +21,7 @@ var (
 	branchesScript string
 )
 
-// maxBundle is the most that ReviewProject accepts from a VM, so that a VM cannot
+// maxBundle is the most that paddock accepts from a VM at once, so that a VM cannot
 // fill the host's disk.
 const maxBundle = 2 << 30
 
@@ -50,20 +50,10 @@ type Reviewed struct {
 // error may be [ErrNoBranch], with which Branch is set too, [ErrDetached] or
 // [ErrTooLarge].
 func (c Client) ReviewProject(ctx context.Context, name, project, branch string, known []string, w io.Writer) (Reviewed, error) {
-	out := &answerWriter{rest: w, max: maxBundle}
-	var errOut limitedBuffer
-	args := append([]string{project, orNone(branch)}, known...)
-	err := c.run(ctx, nil, out, &errOut, guestArgs(name, reviewScript, args...)...)
-	if out.err != nil {
-		return Reviewed{}, out.err // the VM's command only failed because of it
-	}
+	f, _, err := c.guestBundle(ctx, name, w, reviewScript, append([]string{project, orNone(branch)}, known...)...)
 	if err != nil {
-		return Reviewed{}, &CommandError{Output: strings.TrimSpace(escape.Text(errOut.String())), Err: err}
+		return Reviewed{}, err
 	}
-	if out.fields == nil {
-		return Reviewed{}, errNoAnswer
-	}
-	f := out.fields
 	switch {
 	case len(f) == 2 && f[0] == "bundle":
 		return Reviewed{Branch: f[1]}, nil
@@ -75,6 +65,25 @@ func (c Client) ReviewProject(ctx context.Context, name, project, branch string,
 		return Reviewed{}, ErrDetached
 	}
 	return Reviewed{}, errAnswer(f)
+}
+
+// guestBundle runs script in the instance called name. It returns the fields of
+// its first answer and what it printed to stderr, escaped, and writes what follows
+// the answer to w. The error may be [ErrTooLarge].
+func (c Client) guestBundle(ctx context.Context, name string, w io.Writer, script string, args ...string) (fields []string, stderr string, err error) {
+	out := &answerWriter{rest: w, max: maxBundle}
+	var errOut limitedBuffer
+	err = c.run(ctx, nil, out, &errOut, guestArgs(name, script, args...)...)
+	stderr = strings.TrimSpace(escape.Text(errOut.String()))
+	switch {
+	case out.err != nil:
+		return nil, "", out.err // the VM's command only failed because of it
+	case err != nil:
+		return nil, "", &CommandError{Output: stderr, Err: err}
+	case out.fields == nil:
+		return nil, "", errNoAnswer
+	}
+	return out.fields, stderr, nil
 }
 
 // answerWriter splits what a script prints into the first answer, whose fields

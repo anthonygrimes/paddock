@@ -11,6 +11,8 @@ paddock project review
 
 This reviews the branch that is checked out in the VM. To review another, add `--branch <name>`.
 
+A project that was started in the VM has no repository on your Mac to review it from. [Importing it](/paddock/guides/projects/#import-a-project-that-was-started-in-the-vm) lists its files, but does not go through a review.
+
 ## How review keeps your Mac safe
 
 - It copies the commits to a temporary repository, and deletes that when it is done.
