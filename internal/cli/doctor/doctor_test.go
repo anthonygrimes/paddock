@@ -121,6 +121,22 @@ func TestDoctorProblems(t *testing.T) {
 			wantFailed: 1,
 		},
 		{
+			name: "unusable Lima",
+			setup: func(f *fixture) {
+				f.lima.Errs = map[string]error{"Available": fmt.Errorf("%w: %w", lima.ErrNotInstalled, errors.New("permission denied"))}
+			},
+			want:       []string{"fail  lima            not installed; install Lima 2.3.0 or later (see https://lima-vm.io): limactl not found on PATH: permission denied"},
+			wantFailed: 1,
+		},
+		{
+			name: "unusable git",
+			setup: func(f *fixture) {
+				f.git.missing = fmt.Errorf("%w: %w", git.ErrNotInstalled, errors.New("permission denied"))
+			},
+			want:       []string{"fail  git             not installed; install git 2.46.0 or later (see https://git-scm.com): git not found on PATH: permission denied"},
+			wantFailed: 1,
+		},
+		{
 			name:       "old Lima",
 			setup:      func(f *fixture) { f.lima.LimaVersion = "2.1.0" },
 			want:       []string{"fail  lima            2.1.0 is too old; install Lima 2.3.0 or later (see https://lima-vm.io)"},

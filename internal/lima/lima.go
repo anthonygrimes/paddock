@@ -229,11 +229,15 @@ func (c Client) Start(ctx context.Context, name string) error {
 // step it is on. It removes the file once every step has succeeded.
 const provisionStepFile = "/run/paddock/provision-step"
 
+// provisionedFile is there once provisioning has ended, even if it failed.
+const provisionedFile = "/run/paddock/finished"
+
 // FailedProvisionStep returns the provisioning step that failed when the running
-// instance called name booted, such as "installing Go", or "". Only paddock's
+// instance called name booted, such as "installing Go", or "". That includes
+// when provisioning has not ended yet. Only paddock's
 // built-in template records its steps; Lima does not report them.
 func (c Client) FailedProvisionStep(ctx context.Context, name string) (string, error) {
-	script := "if [ -e " + provisionStepFile + " ]; then cat " + provisionStepFile + "; fi"
+	script := "if [ -e " + provisionedFile + " ] && [ -e " + provisionStepFile + " ]; then cat " + provisionStepFile + "; fi"
 	stdout, _, err := c.guest(ctx, name, nil, script)
 	return escape.Line(strings.TrimSpace(stdout)), err
 }

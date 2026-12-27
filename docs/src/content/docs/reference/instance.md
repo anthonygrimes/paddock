@@ -57,7 +57,7 @@ paddock instance start [name] [flags]
 
 The first start can take several minutes and needs network access, because it installs the development tools. If that fails, `start` fails but leaves the VM running: stop it and start it to try again.
 
-If the instance is already running, `start` does nothing and succeeds. If `start` is interrupted, the VM may carry on booting.
+If the instance is already running, `start` does nothing and succeeds, unless installing the tools failed when it booted. If `start` is interrupted, the VM may carry on booting.
 
 ```sh
 # Start the default instance

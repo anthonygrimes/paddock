@@ -39,8 +39,9 @@ minutes and needs network access, because it installs the development tools
 from the built-in template. If that fails, start fails but leaves the VM
 running; stop and start it to try again.
 
-If the instance is already running, start does nothing and succeeds. If start
-is interrupted, the VM may carry on booting.
+If the instance is already running, start does nothing and succeeds, unless
+installing the tools failed when it booted. If start is interrupted, the VM may
+carry on booting.
 
 limactl's own output is hidden; if start fails, it is shown under the error.
 
@@ -71,6 +72,17 @@ func runStart(ctx context.Context, client limaClient, name string, opts startOpt
 		return err
 	}
 	if inst.Status == lima.StatusRunning {
+		step, err := client.FailedProvisionStep(ctx, name)
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		if err != nil {
+			// It may still be booting, which is no reason to fail.
+			style.Warning(stderr, "could not check that its tools were installed: %v", err)
+		}
+		if step != "" {
+			return failedSetup(name, "is running", step)
+		}
 		if opts.json {
 			return output.WriteJSON(stdout, startResult{Outcome: "already_running", Instance: output.NewInstance(inst)})
 		}
@@ -78,6 +90,9 @@ func runStart(ctx context.Context, client limaClient, name string, opts startOpt
 		return err
 	}
 
+	if err := preflight.LimaVersion(ctx, client); err != nil {
+		return err
+	}
 	style.Action(stderr, "Starting instance %q...", name)
 	if err := client.Start(ctx, name); err != nil {
 		if ctx.Err() != nil {
@@ -95,10 +110,7 @@ func runStart(ctx context.Context, client limaClient, name string, opts startOpt
 		return clierr.Unexpected(err, "instance %q started, but could not check that its tools were installed", name)
 	}
 	if step != "" {
-		// Most likely a failed download. Provisioning runs again on every boot.
-		return clierr.Runtime(errors.New("for details, see /var/log/cloud-init-output.log in the instance"),
-			suggest.Instance("stop", name)+" && "+suggest.Instance("start", name),
-			"instance %q started, but setting it up failed while %s; restart it to try again", name, step)
+		return failedSetup(name, "started", step)
 	}
 
 	if opts.json {
@@ -111,4 +123,13 @@ func runStart(ctx context.Context, client limaClient, name string, opts startOpt
 	}
 	_, err = fmt.Fprintf(stdout, "Started instance %q\n", name)
 	return err
+}
+
+// failedSetup returns the error for an instance that is up, but whose provisioning
+// failed at step. state is how it came to be up, such as "started".
+func failedSetup(name, state, step string) error {
+	// Most likely a failed download. Provisioning runs again on every boot.
+	return clierr.Runtime(errors.New("for details, see /var/log/cloud-init-output.log in the instance"),
+		suggest.Instance("stop", name)+" && "+suggest.Instance("start", name),
+		"instance %q %s, but setting it up failed while %s; restart it to try again", name, state, step)
 }

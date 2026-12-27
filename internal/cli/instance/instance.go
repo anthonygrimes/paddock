@@ -16,6 +16,7 @@ import (
 // limaClient is the part of [lima.Client] that the commands use.
 type limaClient interface {
 	preflight.Client
+	Version(ctx context.Context) (string, error)
 	Instances(ctx context.Context) ([]lima.Instance, error)
 	Validate(ctx context.Context, template io.Reader) error
 	Create(ctx context.Context, name string, template io.Reader) error

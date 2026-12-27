@@ -25,7 +25,7 @@ git for-each-ref --format='%(objectname) %(refname)' "$pattern" | while read -r 
 	fi
 done
 on=$(git symbolic-ref --quiet HEAD) || on=-
-status=$(git status --porcelain)
+status=$(git status --porcelain --untracked-files=all)
 changes=0
 if [ -n "$status" ]; then changes=$(printf '%s\n' "$status" | grep -c ''); fi
 echo "paddock: end ${on#refs/heads/} $changes"

@@ -5,6 +5,7 @@
 #
 # If EXPECT is "-" it changes nothing, and describes what would be lost and the
 # project's state. Otherwise EXPECT is that state, which must not have changed.
+# The state covers the contents of all changes, as they cannot be recovered.
 set -eu
 name=$1 branch=$2 commit=$3 id=$4 expect=$5
 projects=$HOME/projects
@@ -12,11 +13,24 @@ export GIT_CEILING_DIRECTORIES="$projects" GIT_NO_REPLACE_OBJECTS=1
 cd "$projects/$name"
 local=refs/heads/$branch host=refs/remotes/host/$branch
 
-tip=$(git rev-parse --verify --quiet "$local^{commit}") || tip=-
-head=$(git rev-parse --verify --quiet "HEAD^{commit}") || head=-
-on=$(git symbolic-ref --quiet HEAD) || on=-
-status=$(git status --porcelain)
-state=$(printf '%s\n' "$tip" "$head" "$on" "$status" | git hash-object --stdin)
+look() {
+	tip=$(git rev-parse --verify --quiet "$local^{commit}") || tip=-
+	head=$(git rev-parse --verify --quiet "HEAD^{commit}") || head=-
+	on=$(git symbolic-ref --quiet HEAD) || on=-
+	# Naming the untracked files to show overrides the project's own setting.
+	status=$(git status --porcelain --untracked-files=all)
+	state=$({
+		printf '%s\n' "$tip" "$head" "$on" "$status"
+		git diff --cached --binary --no-ext-diff --no-textconv
+		git diff --binary --no-ext-diff --no-textconv
+		# A path is a folder if it is a repository of its own.
+		git ls-files -z --others --exclude-standard | xargs -0 sh -c '
+			for path; do
+				find "./$path" -type f -exec cksum {} + -o -type l -exec ls -l {} +
+			done' paddock
+	} | git hash-object --stdin)
+}
+look
 
 # Git does not move a branch that another worktree has checked out.
 trees=$(git worktree list --porcelain | grep -Fxc "branch $local") || trees=0
@@ -60,6 +74,13 @@ if [ "$(git bundle list-heads "$tmp/bundle" "$local")" != "$commit $local" ]; th
 	exit 0
 fi
 
+# Receiving the bundle may have taken a while, so look again.
+look
+if [ "$state" != "$expect" ]; then
+	echo "paddock: changed"
+	exit 0
+fi
+
 # Before host/BRANCH moves, which may be all that keeps what the host once sent.
 saved=0
 for old; do
@@ -80,5 +101,5 @@ if [ -z "$(git for-each-ref "refs/paddock/backup/$id/")" ]; then saved=0; fi
 git clean --quiet -d --force --force
 git -c core.hooksPath=/dev/null checkout --quiet --force --no-track -B "$branch" "$host"
 git rebase --quit >/dev/null 2>&1 || :
-left=$(git status --porcelain | grep -c '') || left=0
+left=$(git status --porcelain --untracked-files=all | grep -c '') || left=0
 echo "paddock: reset $saved $left"

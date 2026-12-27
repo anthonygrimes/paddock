@@ -209,10 +209,16 @@ func checkContents(ctx context.Context, repo git.Repo, files []File) error {
 				f.flag(ByItself, "symlink to %s", describeTarget(f.Path, string(target)))
 				return err
 			})
-		case f.OldMode == modeNone && f.NewMode != modeSubmodule && !f.Binary:
+		case isFile(f.NewMode) && !f.Binary:
+			var before bool
+			if isFile(f.OldMode) {
+				read(f.OldHash, func(r io.Reader) error {
+					before = isScript(r)
+					return nil
+				})
+			}
 			read(f.NewHash, func(r io.Reader) error {
-				start := make([]byte, 2)
-				if n, _ := io.ReadFull(r, start); n == 2 && string(start) == "#!" {
+				if isScript(r) && !before {
 					f.flag(WhenUsed, "script")
 				}
 				return nil
@@ -238,6 +244,13 @@ func checkContents(ctx context.Context, repo git.Repo, files []File) error {
 		}
 	}
 	return repo.Blobs(ctx, hashes, func(i int, r io.Reader) error { return visits[i](r) })
+}
+
+// isScript reports whether a file starts by naming the program to run it with.
+func isScript(r io.Reader) bool {
+	start := make([]byte, 2)
+	n, _ := io.ReadFull(r, start)
+	return n == 2 && string(start) == "#!"
 }
 
 func isFile(mode string) bool { return strings.HasPrefix(mode, "100") }

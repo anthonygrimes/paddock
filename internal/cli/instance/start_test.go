@@ -127,6 +127,24 @@ func TestStartErrors(t *testing.T) {
 			wantRun:  "paddock instance stop && paddock instance start",
 		},
 		{
+			name:     "provisioning failed earlier",
+			client:   notSetUp(),
+			wantCode: clierr.ExitRuntime,
+			wantRun:  "paddock instance stop && paddock instance start",
+		},
+		{
+			name:     "provisioning failed earlier, as JSON",
+			client:   notSetUp(),
+			args:     []string{"--json"},
+			wantCode: clierr.ExitRuntime,
+			wantRun:  "paddock instance stop && paddock instance start",
+		},
+		{
+			name:     "old Lima",
+			client:   &limatest.Fake{VM: &lima.Instance{Name: "paddock"}, LimaVersion: "2.2.9"},
+			wantCode: clierr.ExitConflict,
+		},
+		{
 			name:       "provisioning cannot be checked",
 			client:     &limatest.Fake{VM: &lima.Instance{Name: "paddock"}, Errs: map[string]error{"FailedProvisionStep": errors.New("boom")}},
 			wantCode:   clierr.ExitRuntime,
@@ -153,6 +171,25 @@ func TestStartErrors(t *testing.T) {
 				t.Errorf("start %q printed %q, want nothing", tc.args, stdout)
 			}
 		})
+	}
+}
+
+// notSetUp returns a running instance whose tools could not be installed.
+func notSetUp() *limatest.Fake {
+	f := limatest.New(lima.StatusRunning)
+	f.FailedStep = "installing Go"
+	return f
+}
+
+// TestStartAlreadyRunning checks that start has no reason to fail if it cannot
+// tell whether an instance that is already running was set up.
+func TestStartAlreadyRunning(t *testing.T) {
+	f := limatest.New(lima.StatusRunning)
+	f.LimaVersion = "2.2.9" // only booting needs a newer one
+	f.Errs = map[string]error{"FailedProvisionStep": errors.New("boom")}
+	stdout, stderr, err := clitest.Run(context.Background(), newStartCommand(f), "")
+	if err != nil || stdout != "Instance \"paddock\" is already running\n" || !strings.Contains(stderr, "could not check that its tools were installed") {
+		t.Errorf("start = %v and printed %q and %q, want nil and a warning", err, stdout, stderr)
 	}
 }
 
@@ -208,5 +245,18 @@ func TestStartNamed(t *testing.T) {
 		if err != nil || stdout != tc.wantStdout || stderr != tc.wantStderr {
 			t.Errorf("start %q = %v and printed %q, and %q to stderr, want nil, %q and %q", tc.args, err, stdout, stderr, tc.wantStdout, tc.wantStderr)
 		}
+	}
+}
+
+// TestOldLimaCleansUp checks that an instance can be stopped and deleted with a
+// Lima that is too old to boot it.
+func TestOldLimaCleansUp(t *testing.T) {
+	f := limatest.New(lima.StatusRunning)
+	f.LimaVersion = "2.2.9"
+	if _, _, err := clitest.Run(context.Background(), newStopCommand(f), ""); err != nil {
+		t.Errorf("stop = %v, want nil", err)
+	}
+	if _, _, err := clitest.Run(context.Background(), newDestroyCommand(f, func(any) bool { return false }), "", "--confirm", "paddock"); err != nil || f.VM != nil {
+		t.Errorf("destroy = %v, want the instance deleted", err)
 	}
 }

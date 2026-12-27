@@ -100,3 +100,20 @@ func TestRemovePrompt(t *testing.T) {
 		})
 	}
 }
+
+// TestRemoveUnreadableRepository checks that remove does not delete the project
+// and then leave its refs behind without a word.
+func TestRemoveUnreadableRepository(t *testing.T) {
+	vm, repo := setup(t)
+	mustRun(t, "add")
+	write(t, repo, ".git/config", "[broken\n")
+	wantError(t, clierr.ExitRuntime, "nothing was removed", "", "remove", "app", "--yes")
+	if !exists(vm.Project("app")) {
+		t.Fatal("remove deleted the project")
+	}
+	t.Chdir(t.TempDir())
+	mustRun(t, "remove", "app", "--yes")
+	if exists(vm.Project("app")) {
+		t.Error("remove outside the repository left the project in the VM")
+	}
+}

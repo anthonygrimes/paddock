@@ -133,9 +133,15 @@ func TestAddRefusals(t *testing.T) {
 			code:  5, msg: "is not running", run: "paddock instance start",
 		},
 		{
-			name:  "no git in the VM",
-			setup: func(t *testing.T, vm limatest.VM, _ string) { vm.SetProfile("PATH=/bin") },
-			code:  5, msg: "does not have git",
+			name: "no git in the VM",
+			setup: func(t *testing.T, vm limatest.VM, _ string) {
+				bin := t.TempDir()
+				if err := os.Symlink("/bin/sh", filepath.Join(bin, "sh")); err != nil {
+					t.Fatal(err)
+				}
+				vm.SetProfile("PATH='" + bin + "'")
+			},
+			code: 5, msg: "does not have git",
 		},
 		{
 			name: "name taken",

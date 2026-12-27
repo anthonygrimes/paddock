@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -50,5 +51,48 @@ func TestIgnoresGitVariables(t *testing.T) {
 	}
 	if _, err := (Client{}).Open(t.Context(), t.TempDir()); !errors.Is(err, ErrNotRepo) {
 		t.Errorf("Open() outside a repository = %v, want %v", err, ErrNotRepo)
+	}
+}
+
+func TestIsAncestor(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	repo, err := Client{}.Init(t.Context(), t.TempDir(), "main", "sha1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := func(message string) string {
+		t.Helper()
+		if _, err := repo.run(t.Context(), "-c", "user.name=a", "-c", "user.email=a@localhost", "commit", "-q", "--allow-empty", "-m", message); err != nil {
+			t.Fatal(err)
+		}
+		hash, err := repo.run(t.Context(), "rev-parse", "HEAD")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hash
+	}
+	first, second := commit("first"), commit("second")
+	for _, tc := range []struct {
+		name, commit, descendant string
+		want                     bool
+	}{
+		{"ancestor", first, second, true},
+		{"descendant", second, first, false},
+		{"missing", strings.Repeat("1", 40), second, false},
+	} {
+		if got, err := repo.IsAncestor(t.Context(), tc.commit, tc.descendant); got != tc.want || err != nil {
+			t.Errorf("%s: IsAncestor() = %v, %v, want %v, nil", tc.name, got, err, tc.want)
+		}
+	}
+
+	object := filepath.Join(repo.Root, ".git", "objects", first[:2], first[2:])
+	if err := os.Remove(object); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(object, []byte("junk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.IsAncestor(t.Context(), first, second); err == nil {
+		t.Errorf("IsAncestor() of a damaged commit = %v, nil, want an error", got)
 	}
 }

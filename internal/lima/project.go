@@ -31,9 +31,9 @@ var (
 	pushScript string
 	//go:embed scripts/list.sh
 	listScript string
+	//go:embed scripts/delete.sh
+	deleteScript string
 )
-
-const deleteScript = `rm -rf -- "$HOME/projects/$1"`
 
 const answerPrefix = "paddock: "
 
