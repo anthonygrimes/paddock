@@ -130,7 +130,7 @@ stdout as one JSON object, and errors are printed to stderr as JSON.`,
 
 func (c creator) run(ctx context.Context) error {
 	// Check every precondition before mutating anything.
-	if err := preflight.Lima(c.client); err != nil {
+	if err := preflight.LimaVersion(ctx, c.client); err != nil {
 		return err
 	}
 	exists, err := c.client.InstanceExists(ctx, c.name)

@@ -76,8 +76,8 @@ func (r Repo) HasSubmodules(ctx context.Context, commit string) (bool, error) {
 // IsAncestor reports whether commit is in descendant's history. It is not if
 // the repository does not have it.
 func (r Repo) IsAncestor(ctx context.Context, commit, descendant string) (bool, error) {
-	if _, err := r.run(ctx, "cat-file", "-e", commit+"^{commit}"); err != nil {
-		return false, ctx.Err()
+	if _, ok, err := r.Commit(ctx, commit); err != nil || !ok {
+		return false, err
 	}
 	_, err := r.run(ctx, "merge-base", "--is-ancestor", commit, descendant)
 	if exitedWith(err, 1) {

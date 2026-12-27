@@ -17,7 +17,7 @@ if [ "$git" = 1 ] && cd "$dir" && git rev-parse --git-dir >/dev/null 2>&1; then
 	if git cat-file -e "$commit^{commit}" 2>/dev/null; then has=1; fi
 	# --all includes stashes and a detached HEAD.
 	commits=$(git rev-list --count --all --not --remotes=host 2>/dev/null) || commits=-
-	if status=$(git status --porcelain 2>/dev/null); then
+	if status=$(git status --porcelain --untracked-files=all 2>/dev/null); then
 		changes=$(printf %s "$status" | grep -c '') || changes=0
 	fi
 	tip=$(git rev-parse --verify --quiet "refs/heads/$branch^{commit}") || tip=-

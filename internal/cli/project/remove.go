@@ -209,24 +209,32 @@ func (r remover) run(ctx context.Context) error {
 // findRecord returns the current repository and its record, if it has one. The
 // repository is optional if the project was named.
 func (r remover) findRecord(ctx context.Context) (repo git.Repo, record transfer.Record, ok bool, err error) {
-	if err = preflight.Git(ctx, git.Client{}); err == nil {
-		repo, err = git.Client{}.Open(ctx, ".")
-		if errors.Is(err, git.ErrNotRepo) {
-			err = clierr.Usage(nil, suggest.Project("remove", r.opts.instance, "<name>"), "the current directory is not in a git repository; name the project to remove")
-		} else if err != nil {
-			err = clierr.Runtime(err, "", "could not open the current directory's git repository")
+	named := r.name != ""
+	if err := preflight.Git(ctx, git.Client{}); err != nil {
+		if named {
+			err = context.Cause(ctx) // nil unless it was interrupted
 		}
+		return git.Repo{}, transfer.Record{}, false, err
 	}
-	if err == nil {
-		record, ok, err = transfer.ReadRecord(ctx, repo, r.opts.instance)
-		if err != nil {
-			err = clierr.Unexpected(err, "could not read the repository's refs")
-		}
+	// Going on without the record would leave it behind.
+	otherwise := ""
+	if named {
+		otherwise = fmt.Sprintf("; nothing was removed. To remove project %q anyway, run this outside the repository", r.name)
 	}
-	if err != nil && r.name != "" {
-		return git.Repo{}, transfer.Record{}, false, ctx.Err()
+	repo, err = git.Client{}.Open(ctx, ".")
+	switch {
+	case errors.Is(err, git.ErrNotRepo) && named:
+		return git.Repo{}, transfer.Record{}, false, nil
+	case errors.Is(err, git.ErrNotRepo):
+		return git.Repo{}, transfer.Record{}, false, clierr.Usage(nil, suggest.Project("remove", r.opts.instance, "<name>"), "the current directory is not in a git repository; name the project to remove")
+	case err != nil:
+		return git.Repo{}, transfer.Record{}, false, clierr.Runtime(err, "", "could not open the current directory's git repository%s", otherwise)
 	}
-	return repo, record, ok, err
+	record, ok, err = transfer.ReadRecord(ctx, repo, r.opts.instance)
+	if err != nil {
+		return git.Repo{}, transfer.Record{}, false, clierr.Unexpected(err, "could not read the repository's refs%s", otherwise)
+	}
+	return repo, record, ok, nil
 }
 
 // items lists what will be deleted, one item per line.

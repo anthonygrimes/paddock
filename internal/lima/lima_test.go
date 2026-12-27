@@ -180,6 +180,31 @@ func TestFailedProvisionStep(t *testing.T) {
 	}
 }
 
+// TestFailedProvisionStepScript checks that a step that is still running has not
+// failed.
+func TestFailedProvisionStepScript(t *testing.T) {
+	limactl := newStub(t, "", "")
+	if _, err := client.FailedProvisionStep(t.Context(), "paddock"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	script := strings.ReplaceAll(limactl.args()[5], "/run/paddock", dir)
+	for _, tc := range []struct{ file, content, want string }{
+		{"", "", ""},
+		{"provision-step", "installing Go\n", ""},
+		{"finished", "", "installing Go\n"},
+	} {
+		if tc.file != "" {
+			if err := os.WriteFile(filepath.Join(dir, tc.file), []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if out, err := exec.Command("sh", "-c", script).Output(); err != nil || string(out) != tc.want {
+			t.Errorf("once there is a file %q, the script printed %q, %v, want %q", tc.file, out, err, tc.want)
+		}
+	}
+}
+
 func TestShellAttachesStreams(t *testing.T) {
 	var out strings.Builder
 	limactl := newStub(t, "hello", "")

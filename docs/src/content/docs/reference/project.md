@@ -172,9 +172,7 @@ paddock project import <name> [path] [flags]
 
 `[path]` is where the new repository goes. Default: a folder with the project's name in the current directory. `import` never overwrites files: the path must not exist, or be an empty folder.
 
-Uncommitted and new files are imported too, but not those that git ignores. The project need not have commits, or be a git repository. The contents of submodules, and of repositories inside the project, are not imported. Nothing in the VM is changed.
-
-The git history is not copied. `import` runs `git init` but commits nothing, so commit the files yourself.
+Uncommitted and new files are imported too, but not those specified in a `.gitignore`, unless they are tracked. The project need not have commits, or be a git repository. The contents of submodules, and of repositories inside the project, are not imported. Files that a git filter such as Git LFS manages may be imported as git stores them, such as LFS pointers. The git history is not copied. `import` runs `git init` but commits nothing, so commit the files yourself.
 
 `import` lists the files, with [those that could run code](/paddock/guides/reviewing/#files-that-need-a-closer-look) first, then asks you to confirm. Reviewing changes is not possible via import.
 

@@ -69,12 +69,13 @@ the current directory. The path must not exist yet, unless it is an empty folder
 The instance must be running.
 
 What is copied are the files as they are now, committed or not, but not those that
-git ignores. With --branch, it is the files in that branch's last commit. The
+git ignores, unless they are tracked. With --branch, it is the files in that branch's last commit. The
 project need not have commits, or be a git repository. Nothing in it is changed.
 
 The git history is not copied. import runs "git init" but commits nothing: commit
 the files yourself. The contents of submodules, and of repositories inside the
-project, are not copied either.
+project, are not copied either. Files that a git filter such as Git LFS manages may
+be copied as git stores them, such as LFS pointers.
 
 Files from the VM can run code on the host, and import does not have you review
 them first. It lists them, those that could run code first, then asks you to

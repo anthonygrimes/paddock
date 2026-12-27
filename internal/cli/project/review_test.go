@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"github.com/anthonygrimes/paddock/internal/clierr"
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/lima/limatest"
+	"github.com/anthonygrimes/paddock/internal/review"
 	"github.com/spf13/cobra"
 )
 
@@ -464,7 +466,13 @@ func TestHostileVM(t *testing.T) {
 	// A tree with a .git folder, which git itself refuses to make.
 	blob := gitIn(t, e.work, "rev-parse", "HEAD:README")
 	tree := func(mode, name, hash string) string {
-		return gitIn(t, e.work, "-c", "alias.x=!printf '"+mode+" "+name+"\\0' >t && printf "+hash+" | xxd -r -p >>t && git hash-object -w -t tree --literally t", "x")
+		t.Helper()
+		object, err := hex.DecodeString(hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, e.work, "t", mode+" "+name+"\x00"+string(object))
+		return gitIn(t, e.work, "hash-object", "-w", "-t", "tree", "--literally", "t")
 	}
 	evil := gitIn(t, e.work, "commit-tree", "-p", "HEAD", "-m", "evil", tree("40000", ".git", tree("100644", "config", blob)))
 	gitIn(t, e.work, "update-ref", "refs/heads/evil", evil)
@@ -499,6 +507,115 @@ func (p *peak) Write(b []byte) (int, error) {
 		p.heap = max(p.heap, m.HeapInuse)
 	}
 	return len(b), nil
+}
+
+// TestLargeJSON checks the same for --json, with files that grow a lot when they
+// are escaped, and that the diffs are what they are without --json.
+func TestLargeJSON(t *testing.T) {
+	e := setupReview(t, nil)
+	line := "\x01\x02\x03 <&> \"\\ \u202e \u00e9\n"
+	for i := range 24 {
+		write(t, e.work, fmt.Sprintf("%d.txt", i), strings.Repeat(line, 200000))
+	}
+	commitAll(t, e.work, "large")
+	cmd := e.command()
+	var out peak
+	cmd.SetArgs([]string{"--diff", "--json"})
+	cmd.SetOut(&out)
+	cmd.SetErr(io.Discard)
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("wrote %d MB with at most %d MB in use", out.written>>20, out.heap>>20)
+	if out.written < 100<<20 || out.heap > 64<<20 {
+		t.Errorf("wrote %d MB with %d MB in use, want over 100 with under 64", out.written>>20, out.heap>>20)
+	}
+}
+
+// TestJSONIsEncoded checks that writing the files bit by bit gives the same as
+// encoding them would.
+func TestJSONIsEncoded(t *testing.T) {
+	e := setupReview(t, nil)
+	write(t, e.work, "a.txt", "<&> \"\\ \x01 \u202e \u2028 \u00e9\n"+strings.Repeat("\u00e9\U0001f600", 50000))
+	write(t, e.work, "b.txt", "plain\n")
+	commitAll(t, e.work, "two")
+	for _, args := range [][]string{{"--json"}, {"--json", "--diff"}} {
+		stdout, _ := e.review(args...)
+		var res struct {
+			reviewResult
+			Files []review.JSONFile `json:"files"`
+		}
+		if err := json.Unmarshal([]byte(stdout), &res); err != nil || len(res.Files) != 2 {
+			t.Fatalf("review %q printed %d files: %v", args, len(res.Files), err)
+		}
+		want, err := json.Marshal(res)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stdout != string(want)+"\n" {
+			t.Errorf("review %q is not what encoding it gives", args)
+		}
+		if len(args) == 1 {
+			continue
+		}
+		text, _ := e.review("--diff")
+		for _, f := range res.Files {
+			if !strings.Contains(text, *f.Diff) {
+				t.Errorf("the diff of %s is not the one without --json", f.Path)
+			}
+		}
+	}
+}
+
+// TestJSONFails checks that a failure to write ends the review.
+func TestJSONFails(t *testing.T) {
+	e := setupReview(t, nil)
+	for i := range 30 {
+		write(t, e.work, fmt.Sprintf("%d.txt", i), strings.Repeat("some text\n", 50000))
+	}
+	commitAll(t, e.work, "large")
+	cmd := e.command()
+	cmd.SetArgs([]string{"--diff", "--json"})
+	cmd.SetOut(&closedPipe{room: 1 << 20})
+	cmd.SetErr(io.Discard)
+	var ce *clierr.Error
+	if err := cmd.Execute(); !errors.Is(err, io.ErrClosedPipe) || errors.As(err, &ce) {
+		t.Errorf("review = %v, want the error from stdout as it is", err)
+	}
+	e.checkClean()
+}
+
+// closedPipe fails once room bytes were written to it.
+type closedPipe struct{ room int }
+
+func (c *closedPipe) Write(p []byte) (int, error) {
+	if c.room -= len(p); c.room < 0 {
+		return 0, io.ErrClosedPipe
+	}
+	return len(p), nil
+}
+
+// TestNoFiles reviews commits that change nothing.
+func TestNoFiles(t *testing.T) {
+	e := setupReview(t, nil)
+	commitAll(t, e.work, "empty")
+	if _, stderr := e.answer("r"); !strings.Contains(stderr, "change no files. [a]ccept, [r]eject: ") || strings.Contains(stderr, "open a file") {
+		t.Errorf("review printed %q", stderr)
+	}
+}
+
+// TestBecomesScript checks that only a file that was not a script before is
+// flagged as one.
+func TestBecomesScript(t *testing.T) {
+	e := setupReview(t, map[string]string{"becomes": "text\n", "was": "#!/bin/sh\n"})
+	write(t, e.work, "becomes", "#!/bin/sh\ntext\n")
+	write(t, e.work, "was", "#!/bin/sh\ntext\n")
+	commitAll(t, e.work, "scripts")
+	for _, f := range e.json().Files {
+		if flagged := strings.Join(f.Reasons, "") == "script"; flagged != (f.Path == "becomes") {
+			t.Errorf("%s was flagged with %q", f.Path, f.Reasons)
+		}
+	}
 }
 
 // TestLargeChange checks that a diff is never held in memory as a whole.

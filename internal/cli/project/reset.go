@@ -177,7 +177,7 @@ func (r resetter) run(ctx context.Context) error {
 				return err
 			}
 		}
-		id := time.Now().UTC().Format("20060102-150405")
+		id := time.Now().UTC().Format("20060102-150405.000")
 		var saved bool
 		if saved, left, err = r.reset(ctx, src, record.Project, id, loss.State); err != nil {
 			return err

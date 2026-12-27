@@ -23,7 +23,8 @@ default instance, "paddock".
 The instance must be running; run "paddock instance start" to boot it. Leave
 the shell with "exit" or Ctrl-D: the instance keeps running.
 
-connect exits with the shell's own exit code.`,
+connect exits with the shell's own exit code. If that is 255, the connection
+itself most likely failed.`,
 		Example: `  # Open a shell in the default instance
   paddock instance connect
 

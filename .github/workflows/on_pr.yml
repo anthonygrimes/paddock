@@ -91,7 +91,7 @@ jobs:
           fi
 
   shell-scripts:
-    runs-on: ubuntu-latest # its image has ShellCheck, which the macOS one lacks
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       TEMPLATE: internal/cli/instance/paddock.yaml
@@ -101,6 +101,20 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install ShellCheck
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The checksum is that of the Linux x86_64 .tar.gz.
+          version="$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' .github/shellcheck-version)"
+          sum="$(sed -n 's/^sha256://p' .github/shellcheck-version)"
+          file="shellcheck-$version.linux.x86_64.tar.gz"
+          cd "$RUNNER_TEMP"
+          gh release download "$version" --repo koalaman/shellcheck --pattern "$file"
+          echo "$sum  $file" | sha256sum --check --strict
+          tar -xzf "$file"
+          echo "$RUNNER_TEMP/shellcheck-$version" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/shellcheck-$version/shellcheck" --version
       - name: Check the template's scripts
         run: |
           for section in provision probes; do

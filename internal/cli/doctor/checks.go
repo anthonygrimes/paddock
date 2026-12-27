@@ -132,6 +132,7 @@ func (c checker) lima(ctx context.Context) (status, message string) {
 	const site = "(see https://lima-vm.io)"
 	if err := c.client.Available(); err != nil {
 		message := fmt.Sprintf("not installed; install Lima %s or later %s", lima.MinVersion, site)
+		// Not errors.Is: a program that is not usable wraps that error too.
 		if err != lima.ErrNotInstalled {
 			message += ": " + err.Error() // found, but not usable
 		}
@@ -163,6 +164,7 @@ func (c checker) checkGit(ctx context.Context) (status, message string) {
 			return statusFail, fmt.Sprintf("not installed; install git %s or later, or Apple's with: xcode-select --install", git.MinVersion)
 		}
 		message := fmt.Sprintf("not installed; install git %s or later %s", git.MinVersion, site)
+		// Not errors.Is: a program that is not usable wraps that error too.
 		if err != git.ErrNotInstalled {
 			message += ": " + err.Error() // found, but not usable
 		}

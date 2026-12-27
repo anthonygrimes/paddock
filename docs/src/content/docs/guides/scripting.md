@@ -32,8 +32,8 @@ Some commands ask before they delete anything, or before they import files from 
 This pulls the commits unless a file can run by itself:
 
 ```sh
-paddock project review --json >review.json
-jq -e 'all(.files[]; .level != "by_itself")' review.json &&
+paddock project review --json >review.json &&
+  jq -e 'all(.files[]; .level != "by_itself")' review.json &&
   paddock project pull --commit "$(jq -r .project.commit review.json)"
 ```
 

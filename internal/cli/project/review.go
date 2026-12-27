@@ -1,6 +1,7 @@
 package project
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -103,7 +104,7 @@ not a terminal, review does not ask, and changes nothing.
 Only commits are reviewed. review warns about uncommitted changes in the VM.
 
 With --json, the result is printed to stdout as one JSON object, and errors are
-printed to stderr as JSON.`,
+printed to stderr as JSON. If review fails, that object may be cut short.`,
 		Example: `  # Review the branch that is checked out in the instance
   paddock project review
 
@@ -260,8 +261,12 @@ func (r *reviewer) warnInvisible(found bool) {
 func (r *reviewer) converse(ctx context.Context) error {
 	in := prompt.NewReader(r.stdin)
 	at := -1 // the file that was opened last
+	question := fmt.Sprintf("\n[1-%d] open a file, [n]ext, [p]revious, [l]ist, whole [d]iff, [a]ccept, [r]eject: ", len(r.files))
+	if len(r.files) == 0 {
+		question = "\nThese commits change no files. [a]ccept, [r]eject: "
+	}
 	for {
-		answer, ok, err := in.Ask(ctx, r.stderr, fmt.Sprintf("\n[1-%d] open a file, [n]ext, [p]revious, [l]ist, whole [d]iff, [a]ccept, [r]eject: ", len(r.files)))
+		answer, ok, err := in.Ask(ctx, r.stderr, question)
 		if err != nil {
 			return err
 		}
@@ -379,8 +384,8 @@ func (r *reviewer) reject() error {
 	return err
 }
 
-// writeJSON writes the result with the files one at a time, as their diffs may be
-// too much to keep.
+// writeJSON writes the result as it reads the files, as their diffs may be too
+// much to keep. If it fails, what it wrote is cut short.
 func (r *reviewer) writeJSON(ctx context.Context) error {
 	commits, err := r.work.Log(ctx, -1)
 	if err != nil {
@@ -405,52 +410,71 @@ func (r *reviewer) writeJSON(ctx context.Context) error {
 	}
 	separator := ""
 	for batch := range slices.Chunk(r.files, runtime.NumCPU()) {
-		encoded, err := r.encode(ctx, batch)
-		if err != nil {
+		if err := r.writeFiles(ctx, batch, separator); err != nil {
 			return err
 		}
-		for _, data := range encoded {
-			if _, err := fmt.Fprintf(r.stdout, "%s%s", separator, data); err != nil {
-				return err
-			}
-			separator = ","
-		}
+		separator = ","
 	}
 	_, err = fmt.Fprintln(r.stdout, "]}")
 	return err
 }
 
-// encode returns files as JSON, with their diffs if they were asked for. It reads
-// those at the same time.
-func (r *reviewer) encode(ctx context.Context, files []review.File) ([][]byte, error) {
-	encoded := make([][]byte, len(files))
-	errs := make([]error, len(files))
+// writeFiles writes files as JSON, each after a separator: the given one for the
+// first. It reads their diffs at the same time, but only a little ahead of what
+// it has written.
+func (r *reviewer) writeFiles(ctx context.Context, files []review.File, separator string) error {
+	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer cancel()
+
+	pipes := make([]*io.PipeReader, len(files))
 	for i := range files {
-		one := func() {
-			file := review.NewJSONFile(files[i])
-			if r.opts.diff {
-				var diff strings.Builder
-				var invisible bool
-				if invisible, errs[i] = r.writePatch(ctx, &files[i], &diff); errs[i] != nil {
-					return
-				}
-				text := diff.String()
-				file.Diff, file.Invisible = &text, &invisible
+		pr, pw := io.Pipe()
+		defer func() { _ = pr.Close() }() // so that no write to it waits forever
+		pipes[i] = pr
+		wg.Go(func() {
+			w := bufio.NewWriterSize(pw, 64<<10)
+			err := r.writeFile(ctx, &files[i], w)
+			if err == nil {
+				err = w.Flush()
 			}
-			encoded[i], errs[i] = json.Marshal(file)
+			if err != nil {
+				err = clierr.Unexpected(err, "could not read the changes to a file")
+			}
+			pw.CloseWithError(err) // io.EOF if nil
+		})
+	}
+	for _, pr := range pipes {
+		if _, err := io.WriteString(r.stdout, separator); err != nil {
+			return err
 		}
-		if r.opts.diff {
-			wg.Go(one)
-		} else {
-			one()
+		separator = ","
+		if _, err := io.Copy(r.stdout, pr); err != nil {
+			return err
 		}
 	}
-	wg.Wait()
-	for _, err := range errs {
-		if err != nil {
-			return nil, clierr.Unexpected(err, "could not read the changes to a file")
-		}
+	return nil
+}
+
+// writeFile writes a file as JSON, with its diff if that was asked for. The result
+// is that of encoding a [review.JSONFile], whose last keys are about the diff.
+func (r *reviewer) writeFile(ctx context.Context, file *review.File, w io.Writer) error {
+	data, err := json.Marshal(review.NewJSONFile(*file))
+	if err != nil {
+		return err
 	}
-	return encoded, nil
+	if !r.opts.diff {
+		_, err := w.Write(data)
+		return err
+	}
+	if _, err := fmt.Fprintf(w, `%s,"diff":"`, strings.TrimSuffix(string(data), "}")); err != nil {
+		return err
+	}
+	invisible, err := r.writePatch(ctx, file, output.JSONText{W: w})
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, `","invisible_characters":%t}`, invisible)
+	return err
 }

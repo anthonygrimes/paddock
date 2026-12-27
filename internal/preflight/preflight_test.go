@@ -69,6 +69,31 @@ func TestInstance(t *testing.T) {
 	}
 }
 
+func TestLimaVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		lima limatest.Fake
+		want string // a part of the error, or empty for none
+	}{
+		{"supported", limatest.Fake{}, ""},
+		{"unknown version", limatest.Fake{LimaVersion: "HEAD-abc123"}, ""},
+		{"too old", limatest.Fake{LimaVersion: "2.2.9"}, "Lima 2.2.9 is too old; install Lima " + lima.MinVersion},
+		{"missing", limatest.Fake{Errs: map[string]error{"Available": lima.ErrNotInstalled}}, "not installed"},
+		{"broken", limatest.Fake{Errs: map[string]error{"Version": errors.New("boom")}}, "could not run Lima"},
+	} {
+		err := LimaVersion(context.Background(), &tc.lima)
+		if tc.want == "" {
+			if err != nil {
+				t.Errorf("%s: LimaVersion() = %v, want nil", tc.name, err)
+			}
+			continue
+		}
+		if clierr.ExitCode(err) != clierr.ExitConflict || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: LimaVersion() = %v, want a conflict with %q in it", tc.name, err, tc.want)
+		}
+	}
+}
+
 func TestRunningInstance(t *testing.T) {
 	if _, err := RunningInstance(context.Background(), limatest.New(lima.StatusRunning), "paddock"); err != nil {
 		t.Errorf("RunningInstance() = %v, want nil", err)

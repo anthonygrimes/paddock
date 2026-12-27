@@ -169,3 +169,71 @@ func TestResetRefusals(t *testing.T) {
 	}
 	wantError(t, clierr.ExitUsage, "is empty", "project reset --help", "reset", "--branch", "")
 }
+
+// TestResetContentsChange checks that reset notices work that it did not show,
+// even if git status looks the same.
+func TestResetContentsChange(t *testing.T) {
+	vm, _, work := setupAdded(t)
+	write(t, work, "README", "first\n")
+	write(t, work, "staged", "first\n")
+	gitIn(t, work, "add", "staged")
+	write(t, work, "new dir/a file", "first\n")
+	write(t, work, "nested/file", "first\n")
+	gitIn(t, filepath.Join(work, "nested"), "init", "-q")
+	if err := os.Symlink("first", filepath.Join(work, "link")); err != nil {
+		t.Fatal(err)
+	}
+	refused := func(name string) {
+		t.Helper()
+		wantError(t, clierr.ExitConflict, "in the meantime", "paddock project reset", "reset", "--yes")
+		if got, err := os.ReadFile(filepath.Join(work, name)); err != nil || string(got) != "second\n" {
+			t.Errorf("a refused reset left %s with %q (%v)", name, got, err)
+		}
+		if got := gitIn(t, work, "for-each-ref", "refs/paddock/backup/"); got != "" {
+			t.Errorf("a refused reset left the backup %q", got)
+		}
+	}
+	for _, name := range []string{"README", "staged", "new dir/a file", "nested/file"} {
+		write(t, work, name, "first\n")
+		vm.Before("reset", `[ "$9" = - ] || echo second >'`+filepath.Join(work, name)+`'`)
+		refused(name)
+	}
+	vm.Before("reset", `[ "$9" = - ] || ln -sfn second '`+filepath.Join(work, "link")+`'`)
+	wantError(t, clierr.ExitConflict, "in the meantime", "paddock project reset", "reset", "--yes")
+	vm.SetProfile("")
+
+	// The guest script makes this folder once it has checked the state, to
+	// receive the bundle in.
+	gitIn(t, work, "commit", "-q", "--allow-empty", "-m", "agent") // something to back up
+	write(t, work, "README", "first\n")
+	host := gitIn(t, work, "rev-parse", "refs/remotes/host/main")
+	real, err := exec.LookPath("mktemp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	limatest.Program(t, "mktemp", `case "$*" in *resetting-*) echo second >'`+filepath.Join(work, "README")+`' ;; esac
+exec '`+real+`' "$@"`)
+	refused("README")
+	if got := gitIn(t, work, "rev-parse", "refs/remotes/host/main"); got != host {
+		t.Errorf("a refused reset moved host/main to %s", got)
+	}
+}
+
+// TestUntrackedFilesAreCounted checks that no setting in the VM hides new files
+// from what is about to be deleted, and that each file counts.
+func TestUntrackedFilesAreCounted(t *testing.T) {
+	_, _, work := setupAdded(t)
+	gitIn(t, work, "config", "status.showUntrackedFiles", "no")
+	write(t, work, "new/a", "")
+	write(t, work, "new/b", "")
+	if stdout, _ := mustRun(t, "reset", "--preview"); !strings.Contains(stdout, "uncommitted changes to 2 files") || !strings.Contains(stdout, "?? new/b") {
+		t.Errorf("reset --preview printed %q, want both new files", stdout)
+	}
+	wantError(t, clierr.ExitUsage, "pass --yes", "paddock project reset --yes", "reset")
+	if stdout, _ := mustRun(t, "remove", "--preview"); !strings.Contains(stdout, "uncommitted changes to 2 files") {
+		t.Errorf("remove --preview printed %q, want both new files", stdout)
+	}
+	if stdout, _ := mustRun(t, "status", "--json"); !strings.Contains(stdout, `"uncommitted_files":2`) {
+		t.Errorf("status --json printed %q, want both new files", stdout)
+	}
+}

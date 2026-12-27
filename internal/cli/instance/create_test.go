@@ -162,6 +162,12 @@ func TestCreateErrors(t *testing.T) {
 			wantCode: clierr.ExitConflict,
 		},
 		{
+			name:     "old Lima",
+			client:   &limatest.Fake{VM: &lima.Instance{Name: "paddock"}, LimaVersion: "2.2.9"},
+			args:     []string{"--overwrite", "--confirm", "paddock"},
+			wantCode: clierr.ExitConflict,
+		},
+		{
 			name:     "instance exists",
 			client:   limatest.New(lima.StatusRunning),
 			wantCode: clierr.ExitConflict,

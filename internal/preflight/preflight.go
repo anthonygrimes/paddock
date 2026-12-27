@@ -33,6 +33,30 @@ func Lima(client LimaClient) error {
 	return nil
 }
 
+// VersionedClient is the part of [lima.Client] that [LimaVersion] uses.
+type VersionedClient interface {
+	LimaClient
+	Version(ctx context.Context) (string, error)
+}
+
+// LimaVersion returns a user-facing error if Lima is not installed or is too old
+// to create or boot instances. Commands that only look at instances or clean them
+// up use [Lima], so that they keep working.
+func LimaVersion(ctx context.Context, client VersionedClient) error {
+	if err := Lima(client); err != nil {
+		return err
+	}
+	version, err := client.Version(ctx)
+	if err != nil {
+		return clierr.Conflict(err, "paddock doctor", "could not run Lima")
+	}
+	// Give a version that cannot be understood the benefit of the doubt.
+	if supported, ok := semver.AtLeast(version, lima.MinVersion); ok && !supported {
+		return clierr.Conflict(nil, "", "Lima %s is too old; install Lima %s or later (see https://lima-vm.io)", version, lima.MinVersion)
+	}
+	return nil
+}
+
 // InstanceExists returns a user-facing error if Lima is not installed or the
 // instance called name does not exist.
 func InstanceExists(ctx context.Context, client Client, name string) error {
