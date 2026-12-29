@@ -59,7 +59,7 @@ jobs:
           go run "golang.org/x/vuln/cmd/govulncheck@$version" ./...
 
   lima-template:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       TEMPLATE: internal/cli/instance/paddock.yaml
@@ -74,7 +74,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="$(yq -e .minimumLimaVersion "$TEMPLATE")"
-          file="lima-$version-Darwin-arm64.tar.gz"
+          file="lima-$version-Linux-x86_64.tar.gz"
           cd "$RUNNER_TEMP"
           gh release download "v$version" --repo lima-vm/lima --pattern "$file"
           gh attestation verify --owner lima-vm "$file"
