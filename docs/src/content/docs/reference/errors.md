@@ -20,7 +20,12 @@ description: What each of paddock's exit codes means, and the shape of errors pr
 
 ## Error messages
 
-Errors go to stderr. They say what failed, then the cause, then the command that fixes it, if there is one.
+Errors go to stderr. They say what failed, then the cause, then the command that fixes it, if there is one. For example, if there is no instance named `dev`:
+
+```text
+Error: no instance named "dev" exists
+Run: paddock instance create dev
+```
 
 ## Errors as JSON
 

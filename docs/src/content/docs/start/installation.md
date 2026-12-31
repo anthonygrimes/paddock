@@ -1,18 +1,18 @@
 ---
 title: Installation
-description: What paddock needs, and how to install it with Homebrew or from source.
+description: Installation guide for paddock.
 ---
 
-## Requirements
+## System Requirements
 
-- A Mac with Apple Silicon, running macOS 13.0 or later
+- A supported operating system (currently only macOS)
 - [Lima](https://lima-vm.io) 2.3.0 or later
 - [git](https://git-scm.com) 2.46.0 or later
 - `ssh` and `ssh-keygen`, which come with macOS
 
-The default VM uses 8 GiB of memory, and its disk can grow to 40 GiB. To use less, [provide your own template](/paddock/guides/instances/#use-your-own-template).
+The default VM uses 8 GiB of memory, and its disk can grow to 40 GiB. To use less, [provide your own template](/paddock/reference/instance/#create).
 
-## Install with Homebrew
+## via Homebrew
 
 ```sh
 brew tap anthonygrimes/tap
@@ -20,23 +20,23 @@ brew trust --formula anthonygrimes/tap/paddock
 brew install paddock
 ```
 
-## Install from source
+## via Source
 
 You need [Go](https://go.dev) 1.27 or later. In a clone of [the repository](https://github.com/anthonygrimes/paddock), run:
 
 ```sh
-go install .
+go install github.com/anthonygrimes/paddock@latest
 ```
 
-This puts `paddock` in `$(go env GOPATH)/bin`. Make sure that folder is on your `PATH`.
+This puts `paddock` in `$(go env GOPATH)/bin`.
 
-## Check your Mac
+## Verify your machine is ready to run paddock
 
 ```sh
 paddock doctor
 ```
 
-`doctor` checks the requirements and says how to fix what is missing. It changes nothing and makes no network requests. See [what it checks](/paddock/reference/other-commands/#doctor).
+`doctor` checks the requirements and says how to fix what is missing. See [doctor command documentation](/paddock/reference/other-commands/#doctor).
 
 ## Set up shell completion
 
