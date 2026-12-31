@@ -1,24 +1,19 @@
-# paddock
+# <img src="docs/public/favicon.svg" alt="" width="32" height="32" align="center"> paddock
 
-paddock runs projects in [Lima](https://lima-vm.io) VMs, away from your Mac. You
-send a branch to a VM, let a coding agent or anything else work on it there, and
-review the commits before they reach your repository.
+---
 
-Read the documentation at <https://anthonygrimes.github.io/paddock/>.
+The quick, secure and easy way to sandbox AI agent work on your machine. Keep your work local, isolated and away from agent mishaps with paddock.
 
-- An **instance** is a VM. Commands act on the one named `paddock` unless you name
-  another.
-- A **project** is a copy of a git repository, in `~/projects/<name>` in the VM.
+![Complete Paddock Workflow](docs/public/demo.gif)
 
-## Requirements
-
-Run `paddock doctor` to verify your local machine has all dependencies installed.
+To get started, see the quick start below or check out our [docs](https://anthonygrimes.github.io/paddock/).
 
 ## Install
 
-### Homebrew Install
+> [!Note]
+> Paddock currently only supports macOS, support for other operating systems is coming soon.
 
-Paddock is published at the `anthonygrimes/tap` homebrew tap. You can run the follow to install paddock via `brew`:
+### via Homebrew
 
 ```shell
 brew tap anthonygrimes/tap
@@ -26,62 +21,73 @@ brew trust --formula anthonygrimes/tap/paddock
 brew install paddock
 ```
 
-### GOPATH/bin Install
-
-Paddock can be installed via source by running the following:
+### via Source
 
 ```shell
-go install .
+go install github.com/anthonygrimes/paddock@latest
 ```
 
-This puts `paddock` in `$(go env GOPATH)/bin`. Execute `paddock completion --help` for assistance on how to set up shell
-completion.
+This puts `paddock` in `$(go env GOPATH)/bin`. Run `paddock completion --help` for assistance on how to set up shell
+completion if using this method.
 
 ## Quick start
 
-Create a paddock instance and boot it. A default template is provided you may view this
-at [internal/cli/instance/paddock.yaml](internal/cli/instance/paddock.yaml).
+### Creating a paddock instance
 
-```sh
-paddock doctor
+```shell
+paddock doctor # verify your machine is ready to run paddock
 paddock instance create
+```
+
+### Starting a paddock instance
+
+```shell
 paddock instance start
 ```
 
-In a git repository, send the current branch and open a shell in the VM:
+The first start can take several minutes while the development tools are installed.
 
-```sh
+### Adding a project to a paddock instance
+
+From inside a git repository, send the current branch to the instance:
+
+```shell
 paddock project add
-paddock instance connect
 ```
 
-After you've made commits on the VM branch, review them.
+Only committed work is sent, along with the branch's full history.
 
-```sh
-paddock project review
-# Ctrl + D to exit back to your local machine
+### Connecting and working in a paddock instance
+
+Open a shell in the paddock instance, make your changes (or let an agent make them) and commit them:
+
+```shell
+paddock instance connect
+cd ~/projects/<name> # named after your repository's folder from the add step
+git commit -am "feat: some awesome changes here guys"
+exit # or Ctrl+D
+```
+
+Back in the repository on your local machine, review the commits. Accepting them creates the branch `paddock/<branch>`,
+which you can then merge:
+
+```shell
+paddock project review # shows an interactive review tool
 git merge paddock/<branch>
 ```
 
-`paddock project push` sends your later commits, `paddock project status` shows what
-there is to review and push, and `paddock project reset` discards the VM's work.
+### Stopping a paddock instance
 
-`paddock port add 3000` opens port 3000 of the VM at `127.0.0.1:3000` on your machine, until you
-run `paddock port remove 3000` or the instance stops.
-
-`paddock project import <name>` copies a project that was started in the VM to a new git
-repository on your machine, without its history.
-
-Every command has examples in its `--help`. Those that return data take `--json`,
-which prints errors as JSON too.
-
-## Documentation site
-
-The site's source is in [docs](docs). It is built with [Astro](https://astro.build) and deployed to GitHub Pages when
-changes to it reach `main`. To work on it locally, with Node.js 22.23.4 or later:
-
-```sh
-cd docs
-npm ci
-npm run dev
+```shell
+paddock instance stop
 ```
+
+The instance's disk is kept, so your projects are still there the next time you start it.
+
+## Contributing
+
+[See contributing](https://raw.githubusercontent.com/anthonygrimes/.github/main/.github/CONTRIBUTING.md).
+
+## License
+
+[MIT](https://raw.githubusercontent.com/anthonygrimes/paddock/main/LICENSE)

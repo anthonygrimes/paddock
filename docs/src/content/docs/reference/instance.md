@@ -1,13 +1,11 @@
 ---
 title: paddock instance
-description: Reference for the commands that create, start, stop, connect to and delete paddock's VMs.
+description: Reference for the commands that create, start, stop, connect to and delete paddock's instances.
 tableOfContents:
   maxHeadingLevel: 2
 ---
 
 These commands manage instances: the Lima VMs that paddock runs projects in. Every command but `list` takes the name of the instance to act on. Without one, it acts on the default instance, `paddock`.
-
-All of them also take the [global flags](/paddock/reference/other-commands/#global-flags). For a walkthrough, see [Instances and templates](/paddock/guides/instances/).
 
 ## create
 
@@ -25,9 +23,9 @@ paddock instance create [name] [flags]
 | `--no-input` | Do not ask anything. Fail if confirmation is needed |
 | `--json` | Print the outcome and instance details as JSON |
 
-The VM is created but not started. Names are up to 30 lowercase letters and digits, with single hyphens between them.
+The VM is created but not started. Names can be up to 30 lowercase letters and digits, with single hyphens between them.
 
-If the instance already exists, `create` fails unless you pass `--overwrite`. That deletes the existing instance, even if it is running, along with its disk and all data in it. This cannot be undone, so `create` shows what will be deleted and asks you to type the instance's name.
+If the instance already exists, `create` fails unless you pass `--overwrite`. This deletes the existing instance, even if it is running, along with its disk and all data in it. This cannot be undone, so `create` shows what will be deleted and asks you to type the instance's name.
 
 ```sh
 # Create the default instance from the built-in template
@@ -55,7 +53,7 @@ paddock instance start [name] [flags]
 | --- | --- |
 | `--json` | Print the outcome and instance details as JSON |
 
-The first start can take several minutes and needs network access, because it installs the development tools. If that fails, `start` fails but leaves the VM running: stop it and start it to try again.
+The first start can take several minutes and may need network access if it installs external development tools. If that fails, `start` fails but leaves the VM running: stop it and start it to try again.
 
 If the instance is already running, `start` does nothing and succeeds, unless installing the tools failed when it booted. If `start` is interrupted, the VM may carry on booting.
 
@@ -87,7 +85,7 @@ echo 'uname -a' | paddock instance connect
 
 ## status
 
-Print the status of an instance, exactly as Lima reports it: `Running`, `Stopped` or `Broken`, for example.
+Print the status of an instance. These mimic the status's as Lima reports it: `Running`, `Stopped` or `Broken`, for example.
 
 ```sh
 paddock instance status [name] [flags]
