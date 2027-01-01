@@ -56,6 +56,12 @@ func TestExecute(t *testing.T) {
 			wantStderr: `did you mean "instance"?`,
 		},
 		{
+			name:       "restart without its noun",
+			args:       []string{"restart"},
+			wantCode:   clierr.ExitUsage,
+			wantStderr: `did you mean "instance"?`,
+		},
+		{
 			name:       "project verb without its noun",
 			args:       []string{"add"},
 			wantCode:   clierr.ExitUsage,

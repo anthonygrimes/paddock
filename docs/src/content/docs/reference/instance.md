@@ -1,6 +1,6 @@
 ---
 title: paddock instance
-description: Reference for the commands that create, start, stop, connect to and delete paddock's instances.
+description: Reference for the commands that create, start, stop, restart, connect to and delete paddock's instances.
 tableOfContents:
   maxHeadingLevel: 2
 ---
@@ -53,7 +53,7 @@ paddock instance start [name] [flags]
 | --- | --- |
 | `--json` | Print the outcome and instance details as JSON |
 
-The first start can take several minutes and may need network access if it installs external development tools. If that fails, `start` fails but leaves the VM running: stop it and start it to try again.
+The first start can take several minutes and may need network access if it installs external development tools. If that fails, `start` fails but leaves the VM running: [restart](#restart) it to try again.
 
 If the instance is already running, `start` does nothing and succeeds, unless installing the tools failed when it booted. If `start` is interrupted, the VM may carry on booting.
 
@@ -139,6 +139,30 @@ The VM is shut down gracefully and its disk is kept. If the instance is already 
 ```sh
 # Stop the default instance
 paddock instance stop
+```
+
+## restart
+
+Shut an instance down and boot it again. Returns once the VM is ready to use.
+
+```sh
+paddock instance restart [name] [flags]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--json` | Print the outcome and instance details as JSON |
+
+The VM is shut down gracefully and its disk is kept. Shells that are open in it end, and its forwarded ports close. If the instance is already stopped, `restart` starts it.
+
+If installing the tools failed when the instance booted, `restart` tries again. If `restart` is interrupted, the instance may be left stopped or may carry on booting.
+
+```sh
+# Restart the default instance
+paddock instance restart
+
+# Restart the instance named "dev"
+paddock instance restart dev
 ```
 
 ## destroy

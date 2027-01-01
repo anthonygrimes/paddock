@@ -9,7 +9,7 @@ These commands forward TCP ports, so that you can reach a service running in you
 machine. They act on the default instance, `paddock`, unless you name another with `--instance`.
 
 A forwarded port is open at `127.0.0.1` only, so other machines cannot reach it. It stays open in the background until
-you remove it or the instance stops, and is not opened again on the next start.
+you remove it or the instance stops or restarts, and is not opened again on the next start.
 
 ## add
 
