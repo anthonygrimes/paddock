@@ -55,6 +55,8 @@ paddock instance start [name] [flags]
 
 The first start can take several minutes and may need network access if it installs external development tools. If that fails, `start` fails but leaves the VM running: [restart](#restart) it to try again.
 
+Booting also creates `~/projects` in the VM, if it is not there. That is where [`project import`](/paddock/reference/project/#import) looks for projects that were started in the instance.
+
 If the instance is already running, `start` does nothing and succeeds, unless installing the tools failed when it booted. If `start` is interrupted, the VM may carry on booting.
 
 ```sh

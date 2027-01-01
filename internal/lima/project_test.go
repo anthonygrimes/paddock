@@ -65,6 +65,36 @@ func TestProjects(t *testing.T) {
 	}
 }
 
+// TestMakeProjectsDir checks that the folder is made, and left alone if it is there.
+func TestMakeProjectsDir(t *testing.T) {
+	limactl := newStub(t, "", "")
+	if err := client.MakeProjectsDir(t.Context(), "paddock"); err != nil {
+		t.Fatal(err)
+	}
+	script := limactl.args()[5]
+	home := filepath.Join(t.TempDir(), "a home")
+	app := filepath.Join(home, "projects", "app")
+	for range 2 {
+		cmd := exec.Command("sh", "-c", script)
+		cmd.Env = append(os.Environ(), "HOME="+home)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("the script failed: %v\n%s", err, out)
+		}
+		// This fails unless the folder was made.
+		if err := os.Mkdir(app, 0o755); err != nil && !os.IsExist(err) {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(app); err != nil {
+		t.Errorf("the script removed a project: %v", err)
+	}
+
+	newStub(t, "", "exit 1")
+	if err := client.MakeProjectsDir(t.Context(), "paddock"); err == nil {
+		t.Error("MakeProjectsDir() = nil when limactl fails")
+	}
+}
+
 // TestUndoScript checks that undoing an add removes only what that add made.
 func TestUndoScript(t *testing.T) {
 	home := t.TempDir()

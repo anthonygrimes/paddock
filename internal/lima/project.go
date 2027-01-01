@@ -53,6 +53,13 @@ var (
 // read.
 func ProjectPath(name string) string { return "~/projects/" + name }
 
+// MakeProjectsDir makes the folder that holds the projects in the running
+// instance called name, unless it is there already.
+func (c Client) MakeProjectsDir(ctx context.Context, name string) error {
+	_, _, err := c.guest(ctx, name, nil, `mkdir -p "$HOME/projects"`)
+	return err
+}
+
 // ProjectState is what a VM says about a project.
 type ProjectState struct {
 	Git    bool // whether the VM has git

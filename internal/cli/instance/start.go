@@ -39,6 +39,9 @@ minutes and needs network access, because it installs the development tools
 from the built-in template. If that fails, start fails but leaves the VM
 running; restart it to try again.
 
+Booting also creates ~/projects in the VM, if it is not there. That is where
+"paddock project import" looks for projects that were started in the instance.
+
 If the instance is already running, start does nothing and succeeds, unless
 installing the tools failed when it booted. If start is interrupted, the VM may
 carry on booting.
@@ -109,8 +112,8 @@ func runStart(ctx context.Context, client limaClient, name string, opts startOpt
 	return err
 }
 
-// boot starts the instance called name, waits until it is ready and checks that
-// it was set up.
+// boot starts the instance called name, waits until it is ready, makes its folder
+// for projects and checks that it was set up.
 func boot(ctx context.Context, client limaClient, name string, stderr io.Writer) error {
 	style.Action(stderr, "Starting instance %q...", name)
 	if err := client.Start(ctx, name); err != nil {
@@ -127,6 +130,13 @@ func boot(ctx context.Context, client limaClient, name string, stderr io.Writer)
 	step, err := client.FailedProvisionStep(ctx, name)
 	if err != nil {
 		return clierr.Unexpected(err, "instance %q started, but could not check that its tools were installed", name)
+	}
+	// Do this even if a step failed, as the instance can be used regardless.
+	if err := client.MakeProjectsDir(ctx, name); err != nil {
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		style.Warning(stderr, "could not create ~/projects in the instance: %v", err)
 	}
 	if step != "" {
 		return failedSetup(name, "started", step)

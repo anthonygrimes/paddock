@@ -22,6 +22,7 @@ type limaClient interface {
 	Create(ctx context.Context, name string, template io.Reader) error
 	Start(ctx context.Context, name string) error
 	FailedProvisionStep(ctx context.Context, name string) (string, error)
+	MakeProjectsDir(ctx context.Context, name string) error
 	Shell(ctx context.Context, name string, stdin io.Reader, stdout, stderr io.Writer) error
 	Stop(ctx context.Context, name string) error
 	Delete(ctx context.Context, name string) error
