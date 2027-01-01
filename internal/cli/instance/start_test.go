@@ -67,6 +67,9 @@ func TestStart(t *testing.T) {
 			if got := f.Called("Start"); got != tc.wantCalled {
 				t.Errorf("start %q called Start: %v, want %v", tc.args, got, tc.wantCalled)
 			}
+			if f.ProjectsDir != tc.wantCalled {
+				t.Errorf("start %q made ~/projects: %v, want %v", tc.args, f.ProjectsDir, tc.wantCalled)
+			}
 		})
 	}
 }
@@ -171,6 +174,31 @@ func TestStartErrors(t *testing.T) {
 				t.Errorf("start %q printed %q, want nothing", tc.args, stdout)
 			}
 		})
+	}
+}
+
+// TestStartMakesProjectsDir checks that the folder for projects is there even if
+// provisioning failed, and that start succeeds without it.
+func TestStartMakesProjectsDir(t *testing.T) {
+	f := limatest.New(lima.StatusStopped)
+	f.FailedStep = "installing Go"
+	if _, _, err := clitest.Run(context.Background(), newStartCommand(f), ""); err == nil || !f.ProjectsDir {
+		t.Errorf("start = %v and made ~/projects: %v, want an error and true", err, f.ProjectsDir)
+	}
+
+	f = limatest.New(lima.StatusStopped)
+	f.Errs = map[string]error{"MakeProjectsDir": errors.New("boom")}
+	stdout, stderr, err := clitest.Run(context.Background(), newStartCommand(f), "")
+	if err != nil || stdout != "Started instance \"paddock\"\n" || !strings.Contains(stderr, "could not create ~/projects in the instance: boom") {
+		t.Errorf("start = %v and printed %q and %q, want nil and a warning", err, stdout, stderr)
+	}
+
+	cause := errors.New("interrupted")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	f.VM.Status = lima.StatusStopped
+	f.OnCall = func(string) { cancel(cause) }
+	if _, _, err := clitest.Run(ctx, newStartCommand(f), ""); !errors.Is(err, cause) {
+		t.Errorf("interrupted start = %v, want %v", err, cause)
 	}
 }
 

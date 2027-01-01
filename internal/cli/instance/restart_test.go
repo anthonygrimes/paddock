@@ -89,6 +89,9 @@ func TestRestart(t *testing.T) {
 			if !slices.Equal(tc.client.Calls, tc.wantCalls) {
 				t.Errorf("restart %q called %q, want %q", tc.args, tc.client.Calls, tc.wantCalls)
 			}
+			if !tc.client.ProjectsDir {
+				t.Errorf("restart %q did not make ~/projects", tc.args)
+			}
 		})
 	}
 }

@@ -270,11 +270,12 @@ func TestNamedInstance(t *testing.T) {
 	}
 
 	for name, call := range map[string]func() error{
-		"Create": func() error { return client.Create(ctx, "dev", strings.NewReader("")) },
-		"Start":  func() error { return client.Start(ctx, "dev") },
-		"Stop":   func() error { return client.Stop(ctx, "dev") },
-		"Delete": func() error { return client.Delete(ctx, "dev") },
-		"Shell":  func() error { return client.Shell(ctx, "dev", nil, io.Discard, io.Discard) },
+		"Create":          func() error { return client.Create(ctx, "dev", strings.NewReader("")) },
+		"Start":           func() error { return client.Start(ctx, "dev") },
+		"Stop":            func() error { return client.Stop(ctx, "dev") },
+		"Delete":          func() error { return client.Delete(ctx, "dev") },
+		"Shell":           func() error { return client.Shell(ctx, "dev", nil, io.Discard, io.Discard) },
+		"MakeProjectsDir": func() error { return client.MakeProjectsDir(ctx, "dev") },
 		"FailedProvisionStep": func() error {
 			_, err := client.FailedProvisionStep(ctx, "dev")
 			return err

@@ -29,12 +29,15 @@ type Fake struct {
 	// FailedStep is the provisioning step that FailedProvisionStep returns.
 	FailedStep string
 
+	// ProjectsDir is whether MakeProjectsDir has succeeded.
+	ProjectsDir bool
+
 	// LimaVersion is the version that Version returns; "" means lima.MinVersion.
 	LimaVersion string
 
 	// Calls are the names of the methods called that act on an instance or
-	// template: all but Available, Version, InstanceExists, Instance and
-	// FailedProvisionStep.
+	// template: all but Available, Version, InstanceExists, Instance,
+	// FailedProvisionStep and MakeProjectsDir.
 	Calls []string
 	// Template is the template last given to Create.
 	Template string
@@ -167,6 +170,17 @@ func (f *Fake) FailedProvisionStep(_ context.Context, name string) (string, erro
 		return "", err
 	}
 	return f.FailedStep, f.Errs["FailedProvisionStep"]
+}
+
+func (f *Fake) MakeProjectsDir(_ context.Context, name string) error {
+	if err := f.has(name); err != nil {
+		return err
+	}
+	if err := f.Errs["MakeProjectsDir"]; err != nil {
+		return err
+	}
+	f.ProjectsDir = true
+	return nil
 }
 
 func (f *Fake) Stop(_ context.Context, name string) error {
