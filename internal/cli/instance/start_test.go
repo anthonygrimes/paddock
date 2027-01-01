@@ -106,7 +106,7 @@ func TestStartErrors(t *testing.T) {
 			client:   &limatest.Fake{VM: &lima.Instance{Name: "dev"}, FailedStep: "installing Go"},
 			args:     []string{"dev"},
 			wantCode: clierr.ExitRuntime,
-			wantRun:  "paddock instance stop dev && paddock instance start dev",
+			wantRun:  "paddock instance restart dev",
 		},
 		{
 			name:     "no instance",
@@ -124,20 +124,20 @@ func TestStartErrors(t *testing.T) {
 			name:     "provisioning fails",
 			client:   &limatest.Fake{VM: &lima.Instance{Name: "paddock"}, FailedStep: "installing Go"},
 			wantCode: clierr.ExitRuntime,
-			wantRun:  "paddock instance stop && paddock instance start",
+			wantRun:  "paddock instance restart",
 		},
 		{
 			name:     "provisioning failed earlier",
 			client:   notSetUp(),
 			wantCode: clierr.ExitRuntime,
-			wantRun:  "paddock instance stop && paddock instance start",
+			wantRun:  "paddock instance restart",
 		},
 		{
 			name:     "provisioning failed earlier, as JSON",
 			client:   notSetUp(),
 			args:     []string{"--json"},
 			wantCode: clierr.ExitRuntime,
-			wantRun:  "paddock instance stop && paddock instance start",
+			wantRun:  "paddock instance restart",
 		},
 		{
 			name:     "old Lima",
