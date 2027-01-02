@@ -19,6 +19,7 @@ import (
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/lima/limatest"
 	"github.com/anthonygrimes/paddock/internal/review"
+	"github.com/anthonygrimes/paddock/internal/term"
 	"github.com/spf13/cobra"
 )
 
@@ -39,8 +40,6 @@ func setupReview(t *testing.T, files map[string]string) *env {
 	vm, repo := setup(t)
 	e := &env{t: t, vm: vm, repo: repo, work: vm.Project("app"), tmp: t.TempDir()}
 	t.Setenv("TMPDIR", e.tmp)
-	t.Setenv("NO_COLOR", "")
-	t.Setenv("TERM", "xterm")
 	for name, content := range files {
 		write(t, e.repo, name, content)
 	}
@@ -387,16 +386,12 @@ func TestInteractive(t *testing.T) {
 	if stdout, stderr := e.review("--no-input"); strings.Contains(stderr, "[a]ccept") || !strings.Contains(stdout, "s/59.sh") {
 		t.Errorf("review --no-input printed %q, want no question", stderr)
 	}
-	t.Setenv("CI", "true")
-	if _, stderr := e.review(); strings.Contains(stderr, "[a]ccept") {
-		t.Errorf("review in CI printed %q, want no question", stderr)
-	}
-	t.Setenv("CI", "")
-	t.Setenv("NO_COLOR", "1")
+	t.Cleanup(func() { term.SetNoColor(false) })
+	term.SetNoColor(true)
 	if e.answer("1", "r"); len(e.pages) != 2 || !strings.Contains(e.pages[1], "\n+x\n") {
-		t.Errorf("review with NO_COLOR showed %q, want no color", e.pages)
+		t.Errorf("review with --no-color showed %q, want no color", e.pages)
 	}
-	t.Setenv("NO_COLOR", "")
+	term.SetNoColor(false)
 	if stdout, stderr := e.answer("d", "a"); !strings.HasPrefix(stdout, "Accepted ai/x") || strings.Contains(stderr, "not opened") || !strings.Contains(stderr, "git merge paddock/ai/x") {
 		t.Errorf("accepting after reading everything printed %q and %q", stdout, stderr)
 	}

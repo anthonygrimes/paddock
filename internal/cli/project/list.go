@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"charm.land/lipgloss/v2"
 	"github.com/anthonygrimes/paddock/internal/cli/argcheck"
 	"github.com/anthonygrimes/paddock/internal/cli/complete"
 	"github.com/anthonygrimes/paddock/internal/clierr"
@@ -12,6 +13,7 @@ import (
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/output"
 	"github.com/anthonygrimes/paddock/internal/preflight"
+	"github.com/anthonygrimes/paddock/internal/suggest"
 	"github.com/spf13/cobra"
 )
 
@@ -42,6 +44,8 @@ func newListCommand(client lima.Client, isTerminal func(stream any) bool) *cobra
 		Long: `List the projects in an instance, one per line, each with the branch it is on:
 the one that is checked out in the VM, which need not be one that the host sent.
 The instance must be running.
+
+On a terminal, they are shown under a header. Piped output has no header.
 
 Instead of a branch, a project shows "(detached)" if a commit is checked out
 without one, or "(unknown)" if its git repository cannot be read.
@@ -97,22 +101,39 @@ func runList(ctx context.Context, client lima.Client, isTerminal func(stream any
 
 	if len(found) == 0 && isTerminal(stdout) {
 		// Not when piped, so that there are as many lines as projects.
-		_, _ = fmt.Fprintf(stderr, "No projects in instance %q.\n", opts.instance)
+		_, _ = fmt.Fprintf(stderr, "No projects found in instance %q.\n", opts.instance)
+		output.Hint(stderr, "run %q in a git repository to add one", suggest.Project("add", opts.instance))
 	}
+	if len(found) > 0 && isTerminal(stdout) {
+		var rows [][]string
+		for _, p := range found {
+			rows = append(rows, []string{p.Name, branchText(p)})
+		}
+		return output.Table(stdout, []string{"NAME", "BRANCH"}, rows, func(row, col int) lipgloss.Style {
+			noBranch := found[row].Detached || found[row].Branch == ""
+			return lipgloss.NewStyle().Faint(col == 1 && noBranch)
+		})
+	}
+
 	var width int
 	for _, p := range found {
 		width = max(width, len(p.Name))
 	}
 	for _, p := range found {
-		branch := p.Branch
-		if p.Detached {
-			branch = "(detached)"
-		} else if branch == "" {
-			branch = "(unknown)"
-		}
-		if _, err := fmt.Fprintf(stdout, "%-*s  %s\n", width, p.Name, branch); err != nil {
+		if _, err := fmt.Fprintf(stdout, "%-*s  %s\n", width, p.Name, branchText(p)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// branchText returns the branch p is on, or why there is none to show.
+func branchText(p lima.Project) string {
+	switch {
+	case p.Detached:
+		return "(detached)"
+	case p.Branch == "":
+		return "(unknown)"
+	}
+	return p.Branch
 }

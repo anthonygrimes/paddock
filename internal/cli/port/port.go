@@ -18,7 +18,8 @@ func New() *cobra.Command {
 
 A forwarded port is open on the host at 127.0.0.1 only, so other machines cannot
 reach it. It stays open in the background until you remove it or the instance
-stops. The built-in template forwards no ports by itself.
+stops. Instances forward no ports by themselves, unless your own
+Lima template says so.
 
 Commands act on the default instance, "paddock", unless --instance names
 another.`,

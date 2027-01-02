@@ -7,6 +7,7 @@ import (
 
 	"github.com/anthonygrimes/paddock/internal/clierr"
 	"github.com/anthonygrimes/paddock/internal/instancename"
+	"github.com/anthonygrimes/paddock/internal/preset"
 	"github.com/anthonygrimes/paddock/internal/projectname"
 	"github.com/spf13/cobra"
 )
@@ -127,6 +128,14 @@ func ParsePort(cmd *cobra.Command, s string) (int, error) {
 		return 0, clierr.Usage(nil, cmd.CommandPath()+" --help", "invalid port %q: use a number from 1 to 65535", s)
 	}
 	return port, nil
+}
+
+// PresetName returns a usage error for cmd unless name can be a preset's name.
+func PresetName(cmd *cobra.Command, name string) error {
+	if preset.Valid(name) {
+		return nil
+	}
+	return clierr.Usage(nil, cmd.CommandPath()+" --help", "invalid preset name %q: %s", name, preset.Rule)
 }
 
 // ProjectName returns a usage error for cmd unless name can be a project's name.

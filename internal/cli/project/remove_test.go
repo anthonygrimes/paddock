@@ -65,7 +65,6 @@ func TestRemoveElsewhere(t *testing.T) {
 func TestRemovePrompt(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		ci       string
 		answer   string
 		args     []string
 		wantAsk  bool
@@ -77,11 +76,9 @@ func TestRemovePrompt(t *testing.T) {
 		{name: "--yes", args: []string{"--yes"}},
 		{name: "JSON", answer: "y\n", args: []string{"--json"}, wantCode: clierr.ExitUsage},
 		{name: "--no-input", answer: "y\n", args: []string{"--no-input"}, wantCode: clierr.ExitUsage},
-		{name: "CI", ci: "true", answer: "y\n", wantCode: clierr.ExitUsage},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			vm := limatest.Install(t)
-			t.Setenv("CI", tc.ci)
 			t.Chdir(t.TempDir())
 			if err := os.MkdirAll(vm.Project("app"), 0o755); err != nil {
 				t.Fatal(err)

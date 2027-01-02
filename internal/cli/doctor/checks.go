@@ -9,14 +9,14 @@ import (
 
 	"github.com/anthonygrimes/paddock/internal/git"
 	"github.com/anthonygrimes/paddock/internal/lima"
+	"github.com/anthonygrimes/paddock/internal/provision"
 	"github.com/anthonygrimes/paddock/internal/semver"
 )
 
-// What the built-in template of "paddock instance create" needs. A test keeps
-// these the same as the template's own values.
-const (
-	templateMemoryGiB = 8
-	templateDiskGiB   = 40
+// What "paddock instance create" suggests for an instance.
+var (
+	defaultMemoryGiB = uint64(provision.Default().MemoryGiB)
+	defaultDiskGiB   = uint64(provision.Default().DiskGiB)
 )
 
 // minMacOS is the first version of macOS that Lima's vz driver supports.
@@ -24,7 +24,7 @@ const minMacOS = "13.0"
 
 const gib = 1 << 30
 
-const templateHint = "this is based on paddock's default template; to use fewer resources, provide your own with: paddock instance create --template <path>"
+const sizeHint = "this is based on what paddock suggests for an instance; to use fewer resources, choose less when paddock instance create asks"
 
 // Check statuses. They are part of paddock's API.
 const (
@@ -214,12 +214,12 @@ func (c checker) disk() check {
 		ck.Message = fmt.Sprintf("could not read the free disk space: %v", err)
 		return ck
 	}
-	if free >= templateDiskGiB*gib {
+	if free >= defaultDiskGiB*gib {
 		ck.Status = statusOK
 		return ck
 	}
-	ck.Message = fmt.Sprintf("%d GiB free; the default template's VM disk can grow to %d GiB", free/gib, templateDiskGiB)
-	ck.Hint = templateHint
+	ck.Message = fmt.Sprintf("%d GiB free; an instance's disk can grow to %d GiB by default", free/gib, defaultDiskGiB)
+	ck.Hint = sizeHint
 	return ck
 }
 
@@ -231,12 +231,12 @@ func (c checker) memory() check {
 		return ck
 	}
 	// The VM must leave something for macOS.
-	if total > templateMemoryGiB*gib {
+	if total > defaultMemoryGiB*gib {
 		ck.Status = statusOK
 		return ck
 	}
-	ck.Message = fmt.Sprintf("%d GiB in total; the default template gives the VM %d GiB", total/gib, templateMemoryGiB)
-	ck.Hint = templateHint
+	ck.Message = fmt.Sprintf("%d GiB in total; an instance gets %d GiB by default", total/gib, defaultMemoryGiB)
+	ck.Hint = sizeHint
 	return ck
 }
 

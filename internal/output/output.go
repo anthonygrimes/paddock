@@ -24,6 +24,7 @@ type Instance struct {
 	DiskBytes     int64  `json:"disk_bytes,omitempty"`
 	Dir           string `json:"dir,omitempty"`
 	SSHConfigFile string `json:"ssh_config_file,omitempty"`
+	Preset        string `json:"preset,omitempty"` // what it was made from, if known
 }
 
 // NewInstance returns inst in the form paddock prints.
@@ -39,6 +40,7 @@ func NewInstance(inst lima.Instance) Instance {
 		DiskBytes:     inst.Disk,
 		Dir:           inst.Dir,
 		SSHConfigFile: inst.SSHConfigFile,
+		Preset:        inst.Preset,
 	}
 }
 

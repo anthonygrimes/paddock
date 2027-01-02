@@ -29,8 +29,8 @@ If a required check fails, `doctor` fails with exit code 5. It only warns about 
 | `disk`           | No       | If the host machine has 40 GiB of free space            |
 | `memory`         | No       | If the host machine has more than 8 GiB of memory       |
 
-The disk and memory figures come from the built-in template. To use fewer
-resources, you may pass your own template during creation.
+The disk and memory figures are what `paddock instance create` suggests for an
+instance. You can choose less when it asks.
 
 To script these checks you can do something like:
 

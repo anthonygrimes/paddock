@@ -16,7 +16,6 @@ import (
 	"github.com/anthonygrimes/paddock/internal/output"
 	"github.com/anthonygrimes/paddock/internal/preflight"
 	"github.com/anthonygrimes/paddock/internal/projectname"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/anthonygrimes/paddock/internal/suggest"
 	"github.com/anthonygrimes/paddock/internal/term"
 	"github.com/anthonygrimes/paddock/internal/transfer"
@@ -154,14 +153,14 @@ func (a adder) run(ctx context.Context) error {
 		Next:    suggest.Instance("connect", a.opts.instance),
 	}
 	if a.opts.name == "" && name != src.Folder() {
-		style.Warning(a.stderr, "naming the project %q, because %q cannot be a project's name; choose another with --name", name, src.Folder())
+		output.Warning(a.stderr, "naming the project %q, because %q cannot be a project's name; choose another with --name", name, src.Folder())
 	}
 	src.Warn(ctx, a.stderr)
 	if a.opts.preview {
 		return a.preview(ctx, src, res)
 	}
 
-	style.Action(a.stderr, "Sending %s to instance %q...", src.Branch, a.opts.instance)
+	output.Action(a.stderr, "Sending %s to instance %q...", src.Branch, a.opts.instance)
 	var old *transfer.Record
 	if recorded {
 		old = &record // of a project that is no longer there
@@ -177,7 +176,7 @@ func (a adder) run(ctx context.Context) error {
 		return err
 	}
 	if term.IsTerminal(a.stderr) {
-		style.Hint(a.stderr, "it is in %s; run %q to open a shell", res.Project.Path, res.Next)
+		output.Hint(a.stderr, "it is in %s; run %q to open a shell", res.Project.Path, res.Next)
 	}
 	return nil
 }

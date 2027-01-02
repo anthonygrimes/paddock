@@ -1,0 +1,195 @@
+minimumLimaVersion: 2.3.0
+
+base: template:_images/debian-13
+
+vmType: vz
+cpus: 4
+memory: 8GiB
+disk: 40GiB
+
+mounts: []
+
+ssh:
+  localPort: 0
+  loadDotSSHPubKeys: false
+  forwardAgent: false
+  forwardX11: false
+  forwardX11Trusted: false
+
+networkOpts:
+  hostLoopback: false
+
+# By default, Lima opens every port the VM listens on at the host's 127.0.0.1,
+# where the VM could pose as a local service. This keeps them all closed. SSH,
+# which paddock itself uses, does not depend on it.
+portForwards:
+- guestIP: 0.0.0.0
+  guestIPMustBeZero: false
+  guestPortRange: [1, 65535]
+  proto: any
+  ignore: true
+
+propagateProxyEnv: false
+
+# Point Puppeteer and Karma at the VM's own Chromium.
+env:
+  CHROME_BIN: /usr/bin/chromium
+  PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
+  PUPPETEER_SKIP_DOWNLOAD: "true"
+
+containerd:
+  system: false
+  user: false
+
+video:
+  display: none
+
+# Lima runs this on every boot. Each step leaves a stamp once it has finished,
+# so later boots skip it, and an interrupted step is redone.
+# Lima expands double braces as a template, even in comments. Use them only for
+# its variables, such as the user's name.
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eu -o pipefail
+
+    # /run is emptied on every boot. "paddock instance start" fails if the step
+    # file is still there once the VM is up; the probe below waits for finished.
+    run=/run/paddock
+    mkdir -p "$run"
+    tmp=
+    trap 'rm -rf "$tmp"; touch "$run/finished"' EXIT
+    step() { echo "$1" >"$run/provision-step"; }
+
+    step "preparing"
+    stamps=/var/lib/paddock/provisioned
+    mkdir -p "$stamps"
+    tmp=$(mktemp -d)
+
+    # install_packages NAME... installs Debian packages.
+    install_packages() {
+      export DEBIAN_FRONTEND=noninteractive
+      dpkg --configure -a # in case an earlier boot was interrupted
+      apt-get -o DPkg::Lock::Timeout=300 update
+      apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends "$@"
+    }
+
+    # fetch URL FILE downloads to $tmp/FILE.
+    fetch() {
+      curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$tmp/$2" "$1"
+    }
+
+    if [ ! -e "$stamps/base" ]; then
+      step "installing git and system packages"
+      install_packages ca-certificates curl git jq unzip xz-utils fontconfig fonts-dejavu-core
+      # So that commits work. The host's own identity is never copied here.
+      git config --system user.name paddock
+      git config --system user.email paddock@localhost
+      touch "$stamps/base"
+    fi
+
+    if [ ! -e "$stamps/chromium" ]; then
+      step "installing Chromium"
+      # Also brings the libraries that Playwright's own Chromium needs.
+      install_packages chromium chromium-driver
+      touch "$stamps/chromium"
+    fi
+
+    DOCKER=29.10.2
+    CONTAINERD=2.4.3
+    BUILDX=0.39.1
+    COMPOSE=5.8.1
+    if [ ! -e "$stamps/docker-$DOCKER" ]; then
+      step "installing Docker"
+      fetch https://download.docker.com/linux/debian/gpg docker.asc
+      install -D -m 644 "$tmp/docker.asc" /etc/apt/keyrings/docker.asc
+      echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian trixie stable" \
+        >/etc/apt/sources.list.d/docker.list
+      # Own the socket rather than join the docker group, which would not
+      # apply to SSH sessions that are already open.
+      mkdir -p /etc/systemd/system/docker.socket.d
+      printf '[Socket]\nSocketUser=%s\n' "{{.User}}" >/etc/systemd/system/docker.socket.d/paddock.conf
+      suffix=1~debian.13~trixie
+      install_packages \
+        "docker-ce=5:$DOCKER-$suffix" "docker-ce-cli=5:$DOCKER-$suffix" \
+        "containerd.io=$CONTAINERD-$suffix" "docker-buildx-plugin=$BUILDX-$suffix" \
+        "docker-compose-plugin=$COMPOSE-$suffix" iptables
+      systemctl enable --now docker.socket docker.service
+      touch "$stamps/docker-$DOCKER"
+    fi
+
+    # mise installs the other tools, in the home of the VM's user, so that they can
+    # change them without sudo. Its checksums are in SHASUMS256.txt of its release.
+    MISE=2026.12.23
+    if [ ! -e "$stamps/mise-$MISE" ]; then
+      step "installing mise"
+      case "$(dpkg --print-architecture)" in
+      arm64) arch=arm64 sum=c7b320bb0a87cc21fd2972b874a57ae4c629844eb29f307e0240e3150f3d90c2 ;;
+      amd64) arch=x64 sum=cf101073270391efedef26d4045b2b5b6a7f03972de11ba0ae62f10a31e4244b ;;
+      *) echo "mise has no build for this processor" >&2 && exit 1 ;;
+      esac
+      fetch "https://github.com/jdx/mise/releases/download/v$MISE/mise-v$MISE-linux-$arch.tar.gz" mise.tar.gz
+      echo "$sum  $tmp/mise.tar.gz" | sha256sum --check --strict
+      tar -xzf "$tmp/mise.tar.gz" -C "$tmp" --no-same-owner mise/bin/mise
+      install -m 755 "$tmp/mise/bin/mise" /usr/local/bin/mise
+      # Shims also work where mise is not activated, such as in scripts.
+      cat >/etc/profile.d/paddock.sh <<'EOF'
+    PATH="$HOME/.local/share/mise/shims:$PATH"
+    EOF
+      # Projects may have a mise.toml of their own. The VM is there to run their
+      # code, so they are trusted in it.
+      cat >"$tmp/paddock.toml" <<'EOF'
+    [tools]
+    node = "lts"
+    python = "latest"
+    go = "latest"
+    java = "lts"
+    maven = "3.10.3"
+    gradle = "9.9.4"
+    claude = "latest"
+    opencode = "latest"
+    codex = "latest"
+    pi = "latest"
+
+    [settings]
+    java.shorthand_vendor = "temurin"
+    trusted_config_paths = ["~/projects"]
+    EOF
+      # shellcheck disable=SC2016 # the user's shell expands it
+      runuser -l "{{.User}}" -c 'mkdir -p ~/.config/mise/conf.d && cat >~/.config/mise/conf.d/paddock.toml' <"$tmp/paddock.toml"
+      touch "$stamps/mise-$MISE"
+    fi
+
+    # install_tool NAME LABEL installs the version in paddock.toml.
+    install_tool() {
+      if [ ! -e "$stamps/tool-$1" ]; then
+        step "installing $2"
+        runuser -l "{{.User}}" -c "mise install --yes $1" </dev/null
+        touch "$stamps/tool-$1"
+      fi
+    }
+    install_tool node "Node.js"
+    install_tool python "Python"
+    install_tool go "Go"
+    install_tool java "Java"
+    install_tool maven "Maven"
+    install_tool gradle "Gradle"
+    install_tool claude "Claude Code"
+    install_tool opencode "OpenCode"
+    install_tool codex "Codex"
+    install_tool pi "Pi"
+
+    rm "$run/provision-step"
+
+# Lima waits about 10 minutes for boot scripts, and as long again for a probe.
+# This one gives slow downloads that extra time. It passes even if provisioning
+# failed, because Lima would only retry it: paddock reports the failure instead.
+probes:
+- mode: readiness
+  description: development tools to be installed
+  script: |
+    #!/bin/bash
+    test -e /run/paddock/finished
+  hint: |
+    See /var/log/cloud-init-output.log in the guest.

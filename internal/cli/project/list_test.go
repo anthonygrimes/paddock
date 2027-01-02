@@ -33,6 +33,10 @@ func TestList(t *testing.T) {
 	if stdout, _ := mustRun(t, "list"); stdout != "app      ai/login\ndamaged  (unknown)\nloose    (detached)\n" {
 		t.Errorf("list printed\n%s", stdout)
 	}
+	stdout, _, err := clitest.Run(t.Context(), newListCommand(lima.Client{}, func(any) bool { return true }), "")
+	if want := "NAME     BRANCH\napp      ai/login\ndamaged  (unknown)\nloose    (detached)\n"; err != nil || stdout != want {
+		t.Errorf("list at a terminal = %v and printed\n%s\nwant\n%s", err, stdout, want)
+	}
 	want := `{"projects":[{"name":"app","instance":"paddock","path":"~/projects/app","branch":"ai/login","detached":false},` +
 		`{"name":"damaged","instance":"paddock","path":"~/projects/damaged","detached":false},` +
 		`{"name":"loose","instance":"paddock","path":"~/projects/loose","detached":true}]}` + "\n"
@@ -49,7 +53,7 @@ func TestListEmptyAtTerminal(t *testing.T) {
 	limatest.Install(t)
 	cmd := newListCommand(lima.Client{}, func(any) bool { return true })
 	stdout, stderr, err := clitest.Run(context.Background(), cmd, "")
-	if want := "No projects in instance \"paddock\".\n"; err != nil || stdout != "" || stderr != want {
+	if want := "No projects found in instance \"paddock\".\nHint: run \"paddock project add\" in a git repository to add one\n"; err != nil || stdout != "" || stderr != want {
 		t.Errorf("list = %v and printed %q, and %q to stderr, want nil, nothing and %q", err, stdout, stderr, want)
 	}
 }

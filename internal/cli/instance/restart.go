@@ -7,11 +7,9 @@ import (
 
 	"github.com/anthonygrimes/paddock/internal/cli/argcheck"
 	"github.com/anthonygrimes/paddock/internal/cli/complete"
-	"github.com/anthonygrimes/paddock/internal/clierr"
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/output"
 	"github.com/anthonygrimes/paddock/internal/preflight"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/spf13/cobra"
 )
 
@@ -55,7 +53,7 @@ one JSON object, and errors are printed to stderr as JSON.`,
 		Args:              argcheck.Instance,
 		ValidArgsFunction: complete.InstanceArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runRestart(cmd.Context(), client, argcheck.InstanceFrom(args), opts, cmd.OutOrStdout(), output.Progress(cmd.ErrOrStderr(), opts.json))
+			return runRestart(cmd.Context(), client, argcheck.InstanceFrom(args), opts, cmd.InOrStdin(), cmd.OutOrStdout(), output.Progress(cmd.ErrOrStderr(), opts.json))
 		},
 	}
 
@@ -63,7 +61,7 @@ one JSON object, and errors are printed to stderr as JSON.`,
 	return cmd
 }
 
-func runRestart(ctx context.Context, client limaClient, name string, opts restartOptions, stdout, stderr io.Writer) error {
+func runRestart(ctx context.Context, client limaClient, name string, opts restartOptions, stdin io.Reader, stdout, stderr io.Writer) error {
 	inst, err := preflight.Instance(ctx, client, name)
 	if err != nil {
 		return err
@@ -76,16 +74,11 @@ func runRestart(ctx context.Context, client limaClient, name string, opts restar
 	outcome, message := "started", "Started instance %q\n"
 	if inst.Status != lima.StatusStopped {
 		outcome, message = "restarted", "Restarted instance %q\n"
-		style.Action(stderr, "Stopping instance %q...", name)
-		err := client.Stop(ctx, name)
-		if ctx.Err() != nil {
-			return context.Cause(ctx)
-		}
-		if err != nil {
-			return clierr.Unexpected(err, "could not stop instance %q", name)
+		if err := shutDown(ctx, client, name, stdin, stderr); err != nil {
+			return err
 		}
 	}
-	if err := boot(ctx, client, name, stderr); err != nil {
+	if err := boot(ctx, client, name, stdin, stderr); err != nil {
 		return err
 	}
 

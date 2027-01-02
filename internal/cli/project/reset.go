@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/anthonygrimes/paddock/internal/cli/argcheck"
 	"github.com/anthonygrimes/paddock/internal/cli/complete"
 	"github.com/anthonygrimes/paddock/internal/clierr"
@@ -16,8 +17,8 @@ import (
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/output"
 	"github.com/anthonygrimes/paddock/internal/prompt"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/anthonygrimes/paddock/internal/suggest"
+	"github.com/anthonygrimes/paddock/internal/term"
 	"github.com/anthonygrimes/paddock/internal/transfer"
 	"github.com/spf13/cobra"
 )
@@ -85,7 +86,7 @@ Work that you accepted but have not merged into the branch counts as new again:
 if it comes back, "paddock project review" shows it.
 
 reset first prints what will be lost, then asks you to confirm. --yes skips the
-question. With --json or --no-input, in CI, or when stdin or stderr is not a
+question. With --json or --no-input, or when stdin or stderr is not a
 terminal, reset does not ask: it fails unless --yes is given. If nothing would be
 lost, it needs no confirmation.
 
@@ -171,7 +172,9 @@ func (r resetter) run(ctx context.Context) error {
 
 	left := 0
 	if res.Outcome == resetDone {
-		_, _ = fmt.Fprintf(r.stderr, "This will reset project %q in instance %q to %s at %s:\n%s", record.Project, r.opts.instance, src.Branch, git.Short(src.Commit), resetItems(src, loss))
+		heading := fmt.Sprintf("This will reset project %q in instance %q to %s at %s:", record.Project, r.opts.instance, src.Branch, git.Short(src.Commit))
+		heading = term.Paint(r.stderr, lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Yellow), heading)
+		_, _ = fmt.Fprintf(r.stderr, "%s\n%s", heading, resetItems(src, loss))
 		if !r.opts.yes && (loss.Commits > 0 || loss.Changes > 0) {
 			if err := r.confirm(ctx, record.Project); err != nil {
 				return err
@@ -205,7 +208,7 @@ func (r resetter) run(ctx context.Context) error {
 		return err
 	}
 	if left > 0 {
-		style.Warning(r.stderr, "git status still lists %s in the instance, which only the discarded work ignored; they were left alone", output.Count(left, "file"))
+		output.Warning(r.stderr, "git status still lists %s in the instance, which only the discarded work ignored; they were left alone", output.Count(left, "file"))
 	}
 	if res.Backup != "" {
 		_, _ = fmt.Fprintf(r.stderr, "The old commits are kept in the instance. To list them, run there, in %s: git for-each-ref %s\n", res.Project.Path, res.Backup)
@@ -289,7 +292,7 @@ func (r resetter) confirm(ctx context.Context, project string) error {
 
 // reset sends src and resets the project to it. The errors are user-facing.
 func (r resetter) reset(ctx context.Context, src transfer.Source, project, id, state string) (saved bool, left int, err error) {
-	style.Action(r.stderr, "Resetting project %q...", project)
+	output.Action(r.stderr, "Resetting project %q...", project)
 	err = transfer.Send(ctx, src, func(bundle io.Reader) error {
 		saved, left, err = r.client.ResetProject(ctx, r.opts.instance, project, src.Branch, src.Commit, id, state, bundle)
 		return err

@@ -12,7 +12,6 @@ import (
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/output"
 	"github.com/anthonygrimes/paddock/internal/preflight"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/anthonygrimes/paddock/internal/suggest"
 	"github.com/spf13/cobra"
 )
@@ -35,8 +34,8 @@ func newStartCommand(client limaClient) *cobra.Command {
 instance, "paddock".
 
 start returns once the VM is ready to use. The first start can take several
-minutes and needs network access, because it installs the development tools
-from the built-in template. If that fails, start fails but leaves the VM
+minutes and needs network access, because it installs the tools that you chose
+when you created the instance. If that fails, start fails but leaves the VM
 running; restart it to try again.
 
 Booting also creates ~/projects in the VM, if it is not there. That is where
@@ -61,7 +60,7 @@ one JSON object, and errors are printed to stderr as JSON.`,
 		Args:              argcheck.Instance,
 		ValidArgsFunction: complete.InstanceArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runStart(cmd.Context(), client, argcheck.InstanceFrom(args), opts, cmd.OutOrStdout(), output.Progress(cmd.ErrOrStderr(), opts.json))
+			return runStart(cmd.Context(), client, argcheck.InstanceFrom(args), opts, cmd.InOrStdin(), cmd.OutOrStdout(), output.Progress(cmd.ErrOrStderr(), opts.json))
 		},
 	}
 
@@ -69,7 +68,7 @@ one JSON object, and errors are printed to stderr as JSON.`,
 	return cmd
 }
 
-func runStart(ctx context.Context, client limaClient, name string, opts startOptions, stdout, stderr io.Writer) error {
+func runStart(ctx context.Context, client limaClient, name string, opts startOptions, stdin io.Reader, stdout, stderr io.Writer) error {
 	inst, err := preflight.Instance(ctx, client, name)
 	if err != nil {
 		return err
@@ -81,7 +80,7 @@ func runStart(ctx context.Context, client limaClient, name string, opts startOpt
 		}
 		if err != nil {
 			// It may still be booting, which is no reason to fail.
-			style.Warning(stderr, "could not check that its tools were installed: %v", err)
+			output.Warning(stderr, "could not check that its tools were installed: %v", err)
 		}
 		if step != "" {
 			return failedSetup(name, "is running", step)
@@ -96,7 +95,7 @@ func runStart(ctx context.Context, client limaClient, name string, opts startOpt
 	if err := preflight.LimaVersion(ctx, client); err != nil {
 		return err
 	}
-	if err := boot(ctx, client, name, stderr); err != nil {
+	if err := boot(ctx, client, name, stdin, stderr); err != nil {
 		return err
 	}
 
@@ -113,14 +112,20 @@ func runStart(ctx context.Context, client limaClient, name string, opts startOpt
 }
 
 // boot starts the instance called name, waits until it is ready, makes its folder
-// for projects and checks that it was set up.
-func boot(ctx context.Context, client limaClient, name string, stderr io.Writer) error {
-	style.Action(stderr, "Starting instance %q...", name)
-	if err := client.Start(ctx, name); err != nil {
+// for projects and checks that it was set up. On a terminal, it shows a spinner
+// while it waits.
+func boot(ctx context.Context, client limaClient, name string, stdin io.Reader, stderr io.Writer) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+
+	err := wait(cancel, stdin, stderr, fmt.Sprintf("Starting instance %q...", name), func() error {
+		return client.Start(ctx, name)
+	})
+	if err != nil {
 		if ctx.Err() != nil {
 			// Lima boots the VM in the background, so it can outlive limactl.
 			// Leave it be: killing a first boot could leave it half set up.
-			style.Warning(stderr, "the instance may still be booting; check with %q, or stop it with %q",
+			output.Warning(stderr, "the instance may still be booting; check with %q, or stop it with %q",
 				suggest.Instance("status", name), suggest.Instance("stop", name))
 			return context.Cause(ctx)
 		}
@@ -128,6 +133,9 @@ func boot(ctx context.Context, client limaClient, name string, stderr io.Writer)
 	}
 
 	step, err := client.FailedProvisionStep(ctx, name)
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
 	if err != nil {
 		return clierr.Unexpected(err, "instance %q started, but could not check that its tools were installed", name)
 	}
@@ -136,7 +144,7 @@ func boot(ctx context.Context, client limaClient, name string, stderr io.Writer)
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
-		style.Warning(stderr, "could not create ~/projects in the instance: %v", err)
+		output.Warning(stderr, "could not create ~/projects in the instance: %v", err)
 	}
 	if step != "" {
 		return failedSetup(name, "started", step)

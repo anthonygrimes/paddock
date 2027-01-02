@@ -1,0 +1,93 @@
+minimumLimaVersion: 2.3.0
+
+base: template:_images/debian-13
+
+vmType: vz
+cpus: 4
+memory: 8GiB
+disk: 40GiB
+
+mounts: []
+
+ssh:
+  localPort: 0
+  loadDotSSHPubKeys: false
+  forwardAgent: false
+  forwardX11: false
+  forwardX11Trusted: false
+
+networkOpts:
+  hostLoopback: false
+
+# By default, Lima opens every port the VM listens on at the host's 127.0.0.1,
+# where the VM could pose as a local service. This keeps them all closed. SSH,
+# which paddock itself uses, does not depend on it.
+portForwards:
+- guestIP: 0.0.0.0
+  guestIPMustBeZero: false
+  guestPortRange: [1, 65535]
+  proto: any
+  ignore: true
+
+propagateProxyEnv: false
+
+containerd:
+  system: false
+  user: false
+
+video:
+  display: none
+
+# Lima runs this on every boot. Each step leaves a stamp once it has finished,
+# so later boots skip it, and an interrupted step is redone.
+# Lima expands double braces as a template, even in comments. Use them only for
+# its variables, such as the user's name.
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eu -o pipefail
+
+    # /run is emptied on every boot. "paddock instance start" fails if the step
+    # file is still there once the VM is up; the probe below waits for finished.
+    run=/run/paddock
+    mkdir -p "$run"
+    tmp=
+    trap 'rm -rf "$tmp"; touch "$run/finished"' EXIT
+    step() { echo "$1" >"$run/provision-step"; }
+
+    step "preparing"
+    stamps=/var/lib/paddock/provisioned
+    mkdir -p "$stamps"
+    tmp=$(mktemp -d)
+
+    # install_packages NAME... installs Debian packages.
+    install_packages() {
+      export DEBIAN_FRONTEND=noninteractive
+      dpkg --configure -a # in case an earlier boot was interrupted
+      apt-get -o DPkg::Lock::Timeout=300 update
+      apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends "$@"
+    }
+
+    if [ ! -e "$stamps/base" ]; then
+      step "installing git and system packages"
+      install_packages ca-certificates curl git jq unzip xz-utils
+      # So that commits work. The host's own identity is never copied here.
+      git config --system user.name paddock
+      git config --system user.email paddock@localhost
+      touch "$stamps/base"
+    fi
+
+    rm "$run/provision-step"
+
+# Lima waits about 10 minutes for boot scripts, and as long again for a probe.
+# This one gives slow downloads that extra time. It passes even if provisioning
+# failed, because Lima would only retry it: paddock reports the failure instead.
+probes:
+- mode: readiness
+  description: development tools to be installed
+  script: |
+    #!/bin/bash
+    test -e /run/paddock/finished
+  hint: |
+    See /var/log/cloud-init-output.log in the guest.

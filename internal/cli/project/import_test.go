@@ -23,7 +23,6 @@ import (
 func setupImport(t *testing.T) (vm limatest.VM, work, dir string) {
 	t.Helper()
 	vm = limatest.Install(t)
-	t.Setenv("CI", "")
 	work = vm.Project("app")
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		t.Fatal(err)

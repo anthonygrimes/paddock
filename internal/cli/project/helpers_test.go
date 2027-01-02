@@ -65,7 +65,6 @@ func exists(path string) bool {
 func setup(t *testing.T) (vm limatest.VM, repo string) {
 	t.Helper()
 	vm = limatest.Install(t)
-	t.Setenv("CI", "")
 	repo = filepath.Join(t.TempDir(), "app")
 	if err := os.Mkdir(repo, 0o755); err != nil {
 		t.Fatal(err)

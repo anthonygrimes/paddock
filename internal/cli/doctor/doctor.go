@@ -8,13 +8,14 @@ import (
 	"io"
 	"os/exec"
 
+	"charm.land/lipgloss/v2"
 	"github.com/anthonygrimes/paddock/internal/cli/argcheck"
 	"github.com/anthonygrimes/paddock/internal/clierr"
 	"github.com/anthonygrimes/paddock/internal/git"
 	"github.com/anthonygrimes/paddock/internal/host"
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/output"
-	"github.com/anthonygrimes/paddock/internal/style"
+	"github.com/anthonygrimes/paddock/internal/term"
 	"github.com/spf13/cobra"
 )
 
@@ -27,10 +28,10 @@ type result struct {
 	Checks []check `json:"checks"`
 }
 
-// templateNote explains warnings about the host's resources. It follows "Note:".
-const templateNote = `disk and memory warnings are based on paddock's default template. To use
-fewer resources, provide your own Lima template:
-  paddock instance create --template <path>
+// sizeNote explains warnings about the host's resources. It follows "Note:".
+const sizeNote = `disk and memory warnings are based on what paddock suggests for an instance. To
+use fewer resources, choose less when this asks:
+  paddock instance create
 `
 
 func New() *cobra.Command {
@@ -58,12 +59,11 @@ Only warned about:
   disk            %d GiB of free space
   memory          more than %d GiB of memory
 
-The disk and memory figures come from paddock's default template. To use fewer
-resources, provide your own Lima template with "paddock instance create
---template <path>".
+The disk and memory figures are what "paddock instance create" suggests for an
+instance. You can choose less when it asks.
 
 With --json, the checks are printed to stdout as one JSON object, even if some
-fail, and errors are printed to stderr as JSON.`, minMacOS, lima.MinVersion, git.MinVersion, templateDiskGiB, templateMemoryGiB),
+fail, and errors are printed to stderr as JSON.`, minMacOS, lima.MinVersion, git.MinVersion, defaultDiskGiB, defaultMemoryGiB),
 		Example: `  # Check the host
   paddock doctor
 
@@ -103,16 +103,17 @@ func run(ctx context.Context, c checker, opts options, stdout, stderr io.Writer)
 		}
 	} else {
 		for _, ck := range checks {
-			line := fmt.Sprintf("%-4s  %s", ck.Status, ck.Name)
+			status := term.Paint(stdout, statusStyle(ck.Status), fmt.Sprintf("%-4s", ck.Status))
+			line := fmt.Sprintf("%s  %s", status, ck.Name)
 			if ck.Message != "" {
-				line = fmt.Sprintf("%-4s  %-14s  %s", ck.Status, ck.Name, ck.Message)
+				line = fmt.Sprintf("%s  %-14s  %s", status, ck.Name, term.Paint(stdout, lipgloss.NewStyle().Faint(true), ck.Message))
 			}
 			if _, err := fmt.Fprintln(stdout, line); err != nil {
 				return err
 			}
 		}
 		if hinted {
-			_, _ = fmt.Fprintf(stderr, "%s %s", style.Label(stderr, style.NoteLabel), templateNote)
+			_, _ = fmt.Fprintf(stderr, "%s %s", term.Paint(stderr, lipgloss.NewStyle().Foreground(lipgloss.Magenta), "Note:"), sizeNote)
 		}
 	}
 
@@ -120,4 +121,15 @@ func run(ctx context.Context, c checker, opts options, stdout, stderr io.Writer)
 		return clierr.Conflict(nil, "", "%d of %d required checks failed", failed, required)
 	}
 	return nil
+}
+
+func statusStyle(status string) lipgloss.Style {
+	color := lipgloss.Green
+	switch status {
+	case statusWarn:
+		color = lipgloss.Yellow
+	case statusFail:
+		color = lipgloss.Red
+	}
+	return lipgloss.NewStyle().Foreground(color)
 }

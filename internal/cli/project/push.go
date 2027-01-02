@@ -14,7 +14,6 @@ import (
 	"github.com/anthonygrimes/paddock/internal/instancename"
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/output"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/anthonygrimes/paddock/internal/suggest"
 	"github.com/anthonygrimes/paddock/internal/transfer"
 	"github.com/spf13/cobra"
@@ -184,7 +183,7 @@ func (p pusher) command(verb string, args ...string) string {
 // push sends src and returns the outcome, or a user-facing error if the branch
 // in the VM could not be updated.
 func (p pusher) push(ctx context.Context, src transfer.Source, project string) (outcome string, err error) {
-	style.Action(p.stderr, "Sending %s to instance %q...", src.Branch, p.opts.instance)
+	output.Action(p.stderr, "Sending %s to instance %q...", src.Branch, p.opts.instance)
 	var out lima.PushOutcome
 	var detail string
 	err = transfer.Send(ctx, src, func(bundle io.Reader) error {
@@ -265,7 +264,7 @@ func (p pusher) preview(ctx context.Context, src transfer.Source, state lima.Pro
 	}
 
 	if state.UnsavedChanges > 0 {
-		style.Warning(p.stderr, "the project has uncommitted changes in the instance; push fails if they are in the way")
+		output.Warning(p.stderr, "the project has uncommitted changes in the instance; push fails if they are in the way")
 	}
 	if state.Tip == "" {
 		_, err := fmt.Fprintf(p.stdout, "+ %s %s: %s (new branch)\n", res.Project.Name, src.Branch, git.Short(src.Commit))

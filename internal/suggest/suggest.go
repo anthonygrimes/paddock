@@ -20,6 +20,12 @@ func Instance(verb, name string, flags ...string) string {
 	return strings.Join(append(words, flags...), " ")
 }
 
+// Preset returns the "paddock preset" command that applies verb to the preset
+// called name.
+func Preset(verb, name string, flags ...string) string {
+	return strings.Join(append([]string{"paddock preset", verb, name}, flags...), " ")
+}
+
 // Project returns the "paddock project" command that applies verb in an
 // instance. It leaves out the default instance, and quotes args if needed.
 func Project(verb, instance string, args ...string) string {

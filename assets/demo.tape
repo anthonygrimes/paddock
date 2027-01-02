@@ -1,4 +1,4 @@
-# Records assets/demo.gif, the paddock workflow shown in the README.
+# Records docs/public/demo.gif, the paddock workflow shown in the README.
 #
 #   vhs assets/demo.tape
 #
@@ -7,10 +7,10 @@
 # "paddock" yet, and leaves it stopped. Afterwards, remove it with
 # "paddock instance destroy".
 #
-# The first boot takes minutes and prints nothing, so it is cut: recording is
+# The first boot takes minutes and only shows a spinner, so it is cut: recording is
 # hidden until the VM is up.
 
-Output assets/demo.gif
+Output docs/public/demo.gif
 
 Require paddock
 Require git
@@ -38,10 +38,31 @@ Type "clear" Enter
 Sleep 500ms
 Show
 
-Type "# Create a VM and boot it (the first boot takes a few minutes, cut here)" Enter
+Type "# Choose what goes in a VM" Enter
 Type "paddock instance create" Sleep 300ms Enter
+Wait+Screen /CPUs/
+Sleep 1s
+Enter@400ms 3
+Wait+Screen /Languages/
+Sleep 900ms
+Enter
+Wait+Screen /Build tools/
+Sleep 900ms
+Enter
+Wait+Screen /AI tooling/
+Sleep 900ms
+Enter
+Wait+Screen /Containers and browsers/
+Sleep 900ms
+Enter
+Wait+Screen /Save as a preset/
+Sleep 1500ms
+Enter
+Sleep 500ms
+Enter
 Wait+Screen /Created instance/
 Sleep 1s
+Type "# Boot it (the first boot takes a few minutes, cut here)" Enter
 Type "paddock instance start" Sleep 300ms Enter
 Sleep 1500ms
 Hide

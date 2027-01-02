@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -201,13 +200,13 @@ func TestDoctorProblems(t *testing.T) {
 		{
 			name:     "low disk space",
 			setup:    func(f *fixture) { f.host.disk = 40*gib - 1 },
-			want:     []string{"warn  disk            39 GiB free; the default template's VM disk can grow to 40 GiB"},
+			want:     []string{"warn  disk            39 GiB free; an instance's disk can grow to 40 GiB by default"},
 			wantNote: true,
 		},
 		{
 			name:     "little memory",
 			setup:    func(f *fixture) { f.host.memory = 8 * gib },
-			want:     []string{"warn  memory          8 GiB in total; the default template gives the VM 8 GiB"},
+			want:     []string{"warn  memory          8 GiB in total; an instance gets 8 GiB by default"},
 			wantNote: true,
 		},
 		{
@@ -245,7 +244,7 @@ func TestDoctorProblems(t *testing.T) {
 
 			wantStderr := ""
 			if tc.wantNote {
-				wantStderr = "Note: " + templateNote
+				wantStderr = "Note: " + sizeNote
 			}
 			if stderr != wantStderr {
 				t.Errorf("doctor printed %q to stderr, want %q", stderr, wantStderr)
@@ -294,8 +293,8 @@ func TestDoctorJSON(t *testing.T) {
 			if ck := got.Checks[2]; ck.Name != "lima" || ck.Status != tc.wantLima || !ck.Required || ck.Hint != "" {
 				t.Errorf("Lima's check = %+v, want status %s, required, without a hint", ck, tc.wantLima)
 			}
-			if ck := got.Checks[8]; ck.Name != "memory" || ck.Status != statusWarn || ck.Required || ck.Hint != templateHint {
-				t.Errorf("memory's check = %+v, want a warning, not required, with the template hint", ck)
+			if ck := got.Checks[8]; ck.Name != "memory" || ck.Status != statusWarn || ck.Required || ck.Hint != sizeHint {
+				t.Errorf("memory's check = %+v, want a warning, not required, with the hint", ck)
 			}
 		})
 	}
@@ -316,24 +315,6 @@ func TestNearestExisting(t *testing.T) {
 	for _, path := range []string{dir, filepath.Join(dir, "a", "b")} {
 		if got := nearestExisting(path); got != dir {
 			t.Errorf("nearestExisting(%q) = %q, want %q", path, got, dir)
-		}
-	}
-}
-
-// TestMatchesTemplate checks that doctor asks for what the built-in template
-// needs.
-func TestMatchesTemplate(t *testing.T) {
-	template, err := os.ReadFile("../instance/paddock.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		"minimumLimaVersion: " + lima.MinVersion,
-		fmt.Sprintf("memory: %dGiB", templateMemoryGiB),
-		fmt.Sprintf("disk: %dGiB", templateDiskGiB),
-	} {
-		if !strings.Contains("\n"+string(template), "\n"+want+"\n") {
-			t.Errorf("the built-in template does not have the line %q", want)
 		}
 	}
 }
