@@ -114,8 +114,10 @@ paddock project review [path] [flags]
 | `--no-input`        | Do not ask anything                                            |
 | `--json`            | Print the result as JSON                                       |
 
-In a terminal, you can read the changes to each file, then accept or reject them. With `--diff`, `--json` or
-`--no-input`, or when a standard stream is not a terminal, `review` does not ask, and changes nothing.
+In a terminal, you can read the changes to each file, and accept or reject it. The commits are pulled only if you accept
+every file: if you [reject some and accept others](/paddock/guides/reviewing/#reject-some-or-all-files), nothing is
+pulled. With `--diff`, `--json` or `--no-input`, or when a standard stream is not a terminal, `review` does not ask,
+and changes nothing.
 
 [Reviewing changes](/paddock/guides/reviewing/) explains what `review` shows and how it keeps your machine safe.
 

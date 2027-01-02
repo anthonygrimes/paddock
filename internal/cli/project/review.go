@@ -29,9 +29,6 @@ import (
 const (
 	maxReviewCommits = 20 // how many commits the summary lists
 	maxReviewFiles   = 50 // how many files it lists that are not flagged
-	// maxFlagged is how many flagged files it lists before it is shown in the
-	// pager, if there is someone to use that. It never leaves any out.
-	maxFlagged = 50
 )
 
 type reviewOptions struct {
@@ -69,14 +66,22 @@ type reviewer struct {
 	stdin  io.Reader
 	stdout io.Writer
 	stderr io.Writer
-	show   func(ctx context.Context, stdout, stderr io.Writer, write func(io.Writer) error) error
+	show   pagerFunc
+	screen screenFunc
 
-	work   *quarantine.Work
-	files  []review.File
-	opened []bool // whether the user has seen the changes to each of files
+	work  *quarantine.Work
+	files []review.File
 }
 
-func newReviewCommand(client lima.Client, isTerminal func(stream any) bool, show func(context.Context, io.Writer, io.Writer, func(io.Writer) error) error) *cobra.Command {
+type (
+	// pagerFunc shows what write writes, as [pager.Show] does.
+	pagerFunc func(ctx context.Context, stdout, stderr io.Writer, write func(io.Writer) error) error
+	// screenFunc shows a review screen until the user leaves it, as
+	// [showReviewScreen] does.
+	screenFunc func(ctx context.Context, m *reviewScreen, stdin io.Reader, stderr io.Writer) error
+)
+
+func newReviewCommand(client lima.Client, isTerminal func(stream any) bool, show pagerFunc, screen screenFunc) *cobra.Command {
 	var opts reviewOptions
 	cmd := &cobra.Command{
 		Use:   "review [path]",
@@ -95,11 +100,13 @@ the host come first, with the reason. That list is a guide: a file that is not
 flagged can do harm too. The changes shown are those between the last commit that
 the host has and the branch's tip, not those of each commit.
 
-In a terminal you can then read the changes to each file, and accept or reject
-them. Accepting is what "paddock project pull" does: it creates the branch
-paddock/<branch> and changes no files. Rejecting changes nothing, in the VM
-either. With --diff, --json or --no-input, or when a standard stream is not a
-terminal, review does not ask, and changes nothing.
+In a terminal it shows a screen with the files on the left and the changes to the
+selected one on the right, where you accept or reject each file. The commits are
+pulled only if you accept every file, as "paddock project pull" does: that
+creates the branch paddock/<branch> and changes no files. If you reject any file,
+nothing is pulled, not even the files you accepted, and nothing changes in the VM.
+The same goes if you quit. With --diff, --json or --no-input, or when a standard
+stream is not a terminal, review does not ask, and changes nothing.
 
 Only commits are reviewed. review warns about uncommitted changes in the VM.
 
@@ -127,6 +134,7 @@ printed to stderr as JSON. If review fails, that object may be cut short.`,
 				stdout: cmd.OutOrStdout(),
 				stderr: output.Progress(cmd.ErrOrStderr(), opts.json),
 				show:   show,
+				screen: screen,
 			}
 			terminal := isTerminal(r.stdout)
 			r.color = terminal && !opts.json && term.ColorAllowed()
@@ -161,7 +169,6 @@ func (r *reviewer) run(ctx context.Context, client lima.Client, path string) (er
 	if r.files, err = r.work.Files(ctx); err != nil {
 		return err
 	}
-	r.opened = make([]bool, len(r.files))
 	if r.opts.json {
 		return r.writeJSON(ctx)
 	}
@@ -173,17 +180,11 @@ func (r *reviewer) run(ctx context.Context, client lima.Client, path string) (er
 		_, err := fmt.Fprintf(r.stdout, "No new commits in project %q on %s\n", r.work.Project, r.work.Branch)
 		return err
 	}
-	summary := func(w io.Writer) error { return r.writeSummary(ctx, w) }
-	if r.ask && len(review.Flagged(r.files)) > maxFlagged {
-		err = r.show(ctx, r.stdout, r.stderr, summary)
-	} else {
-		err = summary(r.stdout)
-	}
-	if err != nil {
-		return err
-	}
 	if r.ask {
-		return r.converse(ctx)
+		return r.interact(ctx)
+	}
+	if err := r.writeSummary(ctx, r.stdout); err != nil {
+		return err
 	}
 	if r.opts.diff {
 		if _, err := fmt.Fprintln(r.stdout); err != nil {
@@ -200,9 +201,22 @@ func (r *reviewer) run(ctx context.Context, client lima.Client, path string) (er
 }
 
 func (r *reviewer) writeSummary(ctx context.Context, w io.Writer) error {
-	commits, err := r.work.Log(ctx, maxReviewCommits)
+	commits, err := r.describeCommits(ctx, maxReviewCommits)
 	if err != nil {
 		return err
+	}
+	if _, err := io.WriteString(w, commits); err != nil {
+		return err
+	}
+	return review.WriteList(w, r.files, maxReviewFiles)
+}
+
+// describeCommits describes the work and its newest commits, or all of them if
+// limit is negative.
+func (r *reviewer) describeCommits(ctx context.Context, limit int) (string, error) {
+	commits, err := r.work.Log(ctx, limit)
+	if err != nil {
+		return "", err
 	}
 	added, deleted := 0, 0
 	for _, f := range r.files {
@@ -223,10 +237,7 @@ func (r *reviewer) writeSummary(ctx context.Context, w io.Writer) error {
 	if more := r.work.Commits - len(commits); more > 0 {
 		fmt.Fprintf(&b, "  ... and %d more\n", more)
 	}
-	if _, err := io.WriteString(w, b.String()); err != nil {
-		return err
-	}
-	return review.WriteList(w, r.files, maxReviewFiles)
+	return b.String(), nil
 }
 
 // writePatch writes the changes to file, or to all files if it is nil. It reports
@@ -257,118 +268,56 @@ func (r *reviewer) warnInvisible(found bool) {
 	}
 }
 
-// converse asks what to look at until the user accepts or rejects.
-func (r *reviewer) converse(ctx context.Context) error {
-	in := prompt.NewReader(r.stdin)
-	at := -1 // the file that was opened last
-	question := fmt.Sprintf("\n[1-%d] open a file, [n]ext, [p]revious, [l]ist, whole [d]iff, [a]ccept, [r]eject: ", len(r.files))
+// interact lets the user review each file, and then pulls the commits if all of
+// them were accepted.
+func (r *reviewer) interact(ctx context.Context) error {
+	overview, err := r.describeCommits(ctx, -1)
+	if err != nil {
+		return err
+	}
+	if r.work.Uncommitted > 0 {
+		overview += fmt.Sprintf("\nUncommitted changes to %s in the instance are not reviewed.\n", output.Count(r.work.Uncommitted, "file"))
+	}
+	if flagged := len(review.Flagged(r.files)); flagged > 0 {
+		overview += fmt.Sprintf("\n%s marked ! can run code or cannot be shown, and come first.\nThat is a guide: other files can do harm too.\n", output.Count(flagged, "file"))
+	}
 	if len(r.files) == 0 {
-		question = "\nThese commits change no files. [a]ccept, [r]eject: "
+		overview += "\nThese commits change no files. Press enter to finish.\n"
+	} else {
+		overview += "\nAccept or reject each file. The commits are only pulled if you accept all of them.\n"
 	}
-	for {
-		answer, ok, err := in.Ask(ctx, r.stderr, question)
-		if err != nil {
-			return err
-		}
-		if !ok && answer == "" {
-			return r.reject()
-		}
-		switch answer = strings.ToLower(answer); answer {
-		case "", "n", "next":
-			if at+1 >= len(r.files) {
-				_, _ = fmt.Fprintln(r.stderr, "That was the last file.")
-				continue
-			}
-			at++
-			err = r.open(ctx, at)
-		case "p", "prev", "previous":
-			if at <= 0 {
-				_, _ = fmt.Fprintln(r.stderr, "There is no file before this one.")
-				continue
-			}
-			at--
-			err = r.open(ctx, at)
-		case "l", "list":
-			err = r.show(ctx, r.stdout, r.stderr, func(w io.Writer) error { return review.WriteList(w, r.files, -1) })
-		case "d", "diff":
-			err = r.openAll(ctx)
-		case "a", "accept":
-			sure, err := r.confirm(ctx, in)
-			if err != nil {
-				return err
-			}
-			if sure {
-				return r.accept(ctx)
-			}
-		case "r", "reject", "q", "quit":
-			return r.reject()
-		default:
-			var n int
-			if _, scanErr := fmt.Sscanf(answer, "%d", &n); scanErr != nil || fmt.Sprint(n) != answer || n < 1 || n > len(r.files) {
-				_, _ = fmt.Fprintf(r.stderr, "%q is not one of the choices.\n", answer)
-				continue
-			}
-			at = n - 1
-			err = r.open(ctx, at)
-		}
-		if err != nil {
-			return err
-		}
+	m := newReviewScreen(ctx, reviewScreenOptions{
+		title:    fmt.Sprintf("%s %s · %s", r.work.Project, r.work.Branch, output.Count(r.work.Commits, "commit")),
+		overview: overview,
+		pull:     fmt.Sprintf("Pull %s as %s?", output.Count(r.work.Commits, "commit"), r.work.Target()),
+		files:    r.files,
+		patch:    r.writePatch,
+		page:     r.page,
+	})
+	if err := r.screen(ctx, m, r.stdin, r.stderr); err != nil {
+		return err
 	}
+	switch m.outcome {
+	case reviewAccepted:
+		return r.accept(ctx)
+	case reviewRejected:
+		return r.reject(m.verdicts)
+	case reviewQuit:
+	}
+	_, err = fmt.Fprintf(r.stdout, "Left the review of %s at %s: nothing was changed here or in the instance\n", r.work.Branch, git.Short(r.work.Tip))
+	return err
 }
 
-// open shows the changes to a file.
-func (r *reviewer) open(ctx context.Context, i int) error {
+// page shows all changes to file i in the pager.
+func (r *reviewer) page(ctx context.Context, i int) error {
 	f := &r.files[i]
-	var invisible bool
-	err := r.show(ctx, r.stdout, r.stderr, func(w io.Writer) error {
+	return r.show(ctx, r.stdout, r.stderr, func(w io.Writer) error {
 		if _, err := fmt.Fprintf(w, "[%d/%d] %s\n\n", i+1, len(r.files), f); err != nil {
 			return err
 		}
-		var err error
-		invisible, err = r.writePatch(ctx, f, w)
+		_, err := r.writePatch(ctx, f, w)
 		return err
 	})
-	if err != nil {
-		return err
-	}
-	r.opened[i] = true
-	_, _ = fmt.Fprintf(r.stderr, "[%d/%d] %s\n", i+1, len(r.files), f)
-	r.warnInvisible(invisible)
-	return nil
-}
-
-func (r *reviewer) openAll(ctx context.Context) error {
-	var invisible bool
-	err := r.show(ctx, r.stdout, r.stderr, func(w io.Writer) error {
-		var err error
-		invisible, err = r.writePatch(ctx, nil, w)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	for i := range r.opened {
-		r.opened[i] = true
-	}
-	r.warnInvisible(invisible)
-	return nil
-}
-
-// confirm asks whether to accept flagged files that were not opened, if there are
-// any.
-func (r *reviewer) confirm(ctx context.Context, in *prompt.Reader) (bool, error) {
-	var unopened []string
-	for i, f := range review.Flagged(r.files) {
-		if !r.opened[i] {
-			unopened = append(unopened, "  "+f.String())
-		}
-	}
-	if len(unopened) == 0 {
-		return true, nil
-	}
-	_, _ = fmt.Fprintf(r.stderr, "You have not opened %s that can run code or cannot be shown:\n%s\n", output.Count(len(unopened), "file"), strings.Join(unopened, "\n"))
-	return in.Confirm(ctx, r.stderr, "Accept anyway?")
 }
 
 func (r *reviewer) accept(ctx context.Context) error {
@@ -379,8 +328,16 @@ func (r *reviewer) accept(ctx context.Context) error {
 	return printAcceptance(r.stdout, r.stderr, r.work, acceptance, r.files, false, true)
 }
 
-func (r *reviewer) reject() error {
-	_, err := fmt.Fprintf(r.stdout, "Rejected %s at %s: nothing was changed here or in the instance\n", r.work.Branch, git.Short(r.work.Tip))
+// reject says that nothing was pulled, and because of which files.
+func (r *reviewer) reject(verdicts []verdict) error {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Rejected %s at %s: nothing was changed here or in the instance\n\nRejected files:\n", r.work.Branch, git.Short(r.work.Tip))
+	for i, v := range verdicts {
+		if v == rejected {
+			fmt.Fprintf(&b, "  %s\n", r.files[i])
+		}
+	}
+	_, err := io.WriteString(r.stdout, b.String())
 	return err
 }
 

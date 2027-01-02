@@ -17,6 +17,12 @@ import (
 // gets Ctrl-C from the terminal too, and puts the terminal back in order.
 const grace = 500 * time.Millisecond
 
+// Available reports whether there is a less for [Show] to use.
+func Available() bool {
+	_, err := exec.LookPath("less")
+	return err == nil
+}
+
 // Show runs write, and shows what it writes in less if there is one, or else
 // writes it to stdout. It returns once the user is done. That may be before write
 // is, which is not an error.
