@@ -1,0 +1,35 @@
+name: OSV-Scanner
+
+on:
+  push:
+    branches: ['main']
+  pull_request:
+    branches: ['main']
+  schedule:
+    - cron: '0 4 * * 3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osv-scanner-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Reports every known vulnerability.
+  scan:
+    if: github.event_name != 'pull_request'
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+
+  # Reports only the vulnerabilities that the pull request introduces.
+  scan-pr:
+    if: github.event_name == 'pull_request'
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@b063649de1d90608953d3544d68935524358a428 # v2.8.1
