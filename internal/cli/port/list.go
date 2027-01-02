@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strconv"
 
 	"github.com/anthonygrimes/paddock/internal/cli/argcheck"
 	"github.com/anthonygrimes/paddock/internal/cli/complete"
@@ -33,6 +34,8 @@ func newListCommand(client lima.Client, isTerminal func(stream any) bool) *cobra
 		Long: `List the ports of an instance that "paddock port add" forwarded, one per line,
 each with the address on the host that leads to it. An instance that is not
 running has none.
+
+On a terminal, they are shown under a header. Piped output has no header.
 
 Ports that Lima forwards itself, because your own template says so, are left
 out.
@@ -83,8 +86,17 @@ func runList(ctx context.Context, client lima.Client, isTerminal func(stream any
 
 	if len(found) == 0 && isTerminal(stdout) {
 		// Not when piped, so that there are as many lines as ports.
-		_, _ = fmt.Fprintf(stderr, "No forwarded ports in instance %q. Forward one with: %s\n", opts.instance, suggest.Port("add", opts.instance, "<port>"))
+		_, _ = fmt.Fprintf(stderr, "No forwarded ports found in instance %q.\n", opts.instance)
+		output.Hint(stderr, "run %q to forward one", suggest.Port("add", opts.instance, "<port>"))
 	}
+	if len(found) > 0 && isTerminal(stdout) {
+		var rows [][]string
+		for _, p := range found {
+			rows = append(rows, []string{strconv.Itoa(p.Guest), p.HostAddr()})
+		}
+		return output.Table(stdout, []string{"PORT", "HOST ADDRESS"}, rows, nil)
+	}
+
 	for _, p := range found {
 		if _, err := fmt.Fprintf(stdout, "%-5d  %s\n", p.Guest, p.HostAddr()); err != nil {
 			return err

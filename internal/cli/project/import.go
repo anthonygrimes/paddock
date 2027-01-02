@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/anthonygrimes/paddock/internal/cli/argcheck"
 	"github.com/anthonygrimes/paddock/internal/cli/complete"
 	"github.com/anthonygrimes/paddock/internal/clierr"
@@ -19,8 +20,8 @@ import (
 	"github.com/anthonygrimes/paddock/internal/prompt"
 	"github.com/anthonygrimes/paddock/internal/quarantine"
 	"github.com/anthonygrimes/paddock/internal/review"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/anthonygrimes/paddock/internal/suggest"
+	"github.com/anthonygrimes/paddock/internal/term"
 	"github.com/spf13/cobra"
 )
 
@@ -80,8 +81,8 @@ be copied as git stores them, such as LFS pointers.
 Files from the VM can run code on the host, and import does not have you review
 them first. It lists them, those that could run code first, then asks you to
 confirm. That list is a guide: a file that is not flagged can do harm too. --yes
-skips the question. With --json or --no-input, in CI, or when stdin or stderr is
-not a terminal, import does not ask: it fails unless --yes is given.
+skips the question. With --json or --no-input, or when stdin or stderr is not a
+terminal, import does not ask: it fails unless --yes is given.
 
 To keep working on the project in the instance, commit the files on the host and
 run "paddock project reset" there. That makes the instance's copy match your
@@ -180,7 +181,7 @@ func (i importer) run(ctx context.Context) (err error) {
 		return err
 	}
 
-	style.Action(i.stderr, "Fetching the files of project %q from instance %q...", i.name, i.opts.instance)
+	output.Action(i.stderr, "Fetching the files of project %q from instance %q...", i.name, i.opts.instance)
 	work, err := quarantine.OpenImport(ctx, i.client, i.opts.instance, i.name, i.opts.branch)
 	if err != nil {
 		return err
@@ -197,9 +198,9 @@ func (i importer) run(ctx context.Context) (err error) {
 		if i.opts.json {
 			return output.WriteJSON(i.stdout, res)
 		}
-		return i.writeList(i.stdout, "+ ", work, path, res.Files)
+		return i.writeList(i.stdout, lipgloss.NewStyle(), "+ ", work, path, res.Files)
 	}
-	if err := i.writeList(i.stderr, "This will import ", work, path, res.Files); err != nil {
+	if err := i.writeList(i.stderr, lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Yellow), "This will import ", work, path, res.Files); err != nil {
 		return err
 	}
 	if !i.opts.yes {
@@ -217,11 +218,11 @@ func (i importer) run(ctx context.Context) (err error) {
 	if _, err := fmt.Fprintf(i.stdout, "Imported project %q from instance %q to %q: %s, not committed\n", i.name, i.opts.instance, path, output.Count(res.Files, "file")); err != nil {
 		return err
 	}
-	style.Hint(i.stderr, "the git history was not copied; commit the files with: %s", res.Next)
+	output.Hint(i.stderr, "the git history was not copied; commit the files with: %s", res.Next)
 	if res.Linked {
-		style.Hint(i.stderr, "then, to keep working on it in the instance, run in the new repository: %s", suggest.Project("reset", i.opts.instance))
+		output.Hint(i.stderr, "then, to keep working on it in the instance, run in the new repository: %s", suggest.Project("reset", i.opts.instance))
 	} else {
-		style.Hint(i.stderr, "the project has no commits in the instance; to keep working on it there, commit the files here, then replace it with: %s && %s",
+		output.Hint(i.stderr, "the project has no commits in the instance; to keep working on it there, commit the files here, then replace it with: %s && %s",
 			suggest.RemoveProject(i.opts.instance, i.name), suggest.Project("add", i.opts.instance, "--name", i.name))
 	}
 	return nil
@@ -251,20 +252,21 @@ func (i importer) result(work *quarantine.Import, path string) importResult {
 // warn points out what may not be as the user expects.
 func (i importer) warn(ctx context.Context, work *quarantine.Import, path string) {
 	if n := len(work.Files) - i.result(work, path).Files; n > 0 {
-		style.Warning(i.stderr, "the contents of %s inside the project are not imported; their folders will be empty", output.Count(n, "git repo"))
+		output.Warning(i.stderr, "the contents of %s inside the project are not imported; their folders will be empty", output.Count(n, "git repo"))
 	}
 	// This is only advice, so say nothing if it cannot be found out.
 	if outer, err := (git.Client{}).Open(ctx, filepath.Dir(path)); err == nil {
-		style.Warning(i.stderr, "%q is inside another git repository, %q", path, outer.Root)
+		output.Warning(i.stderr, "%q is inside another git repository, %q", path, outer.Root)
 	}
 }
 
-func (i importer) writeList(w io.Writer, start string, work *quarantine.Import, path string, files int) error {
+func (i importer) writeList(w io.Writer, heading lipgloss.Style, start string, work *quarantine.Import, path string, files int) error {
 	from := ""
 	if work.Branch != "" {
 		from = " " + work.Branch
 	}
-	if _, err := fmt.Fprintf(w, "%s%s%s to %q: %s\n", start, i.name, from, path, output.Count(files, "file")); err != nil {
+	line := fmt.Sprintf("%s%s%s to %q: %s", start, i.name, from, path, output.Count(files, "file"))
+	if _, err := fmt.Fprintln(w, term.Paint(w, heading, line)); err != nil {
 		return err
 	}
 	return review.WriteList(w, work.Files, maxReviewFiles)

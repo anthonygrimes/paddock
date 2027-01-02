@@ -22,7 +22,6 @@ import (
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/output"
 	"github.com/anthonygrimes/paddock/internal/review"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/anthonygrimes/paddock/internal/suggest"
 	"github.com/anthonygrimes/paddock/internal/transfer"
 )
@@ -124,7 +123,7 @@ func (w *Work) fetch(ctx context.Context, client lima.Client) error {
 	if err != nil {
 		return clierr.Runtime(err, "", "could not create a temporary file")
 	}
-	style.Action(w.opts.Progress, "Fetching new commits of project %q from instance %q...", w.Project, w.opts.Instance)
+	output.Action(w.opts.Progress, "Fetching new commits of project %q from instance %q...", w.Project, w.opts.Instance)
 	answer, err := client.ReviewProject(ctx, w.opts.Instance, w.Project, w.opts.Branch, w.known, f)
 	err = errors.Join(err, f.Close())
 	switch {

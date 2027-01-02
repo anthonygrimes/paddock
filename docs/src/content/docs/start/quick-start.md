@@ -10,7 +10,11 @@ paddock doctor # verify your local machine is ready to run paddock
 paddock instance create
 ```
 
-This creates an instance with the default name of `paddock`.
+This asks how large to make the instance and what to install in it. Press <kbd>Enter</kbd> on each page to accept what is suggested. The instance gets the default name of `paddock`.
+
+![Filling in the pages of paddock instance create: size, languages, build tools, AI tooling, containers and browsers, and a summary](/paddock/create.gif)
+
+[Creating an instance](/paddock/guides/creating/) explains every choice.
 
 ## Starting a paddock instance
 
@@ -18,7 +22,7 @@ This creates an instance with the default name of `paddock`.
 paddock instance start
 ```
 
-The first start can take several minutes.
+The first start can take several minutes while the tools you chose are installed.
 
 ## Adding a project to a paddock instance
 

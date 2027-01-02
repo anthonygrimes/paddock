@@ -6,16 +6,15 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/anthonygrimes/paddock/internal/term"
 )
 
 // Interactive reports whether there is someone to ask: both stdin and stderr
-// are terminals according to isTerminal, and paddock is not running in CI.
+// are terminals according to isTerminal.
 func Interactive(isTerminal func(stream any) bool, stdin io.Reader, stderr io.Writer) bool {
-	if ci := os.Getenv("CI"); ci != "" && ci != "false" {
-		return false
-	}
 	return isTerminal(stdin) && isTerminal(stderr)
 }
 
@@ -42,7 +41,7 @@ func Require(canAsk bool, refused, cancelled error, ask func() (bool, error)) er
 // If ctx is cancelled it returns the cause straight away, and abandons the read,
 // which cannot be cancelled.
 func ConfirmName(ctx context.Context, stdin io.Reader, stderr io.Writer, name string) (bool, error) {
-	answer, err := ask(ctx, stdin, stderr, fmt.Sprintf("Type %q to confirm: ", name))
+	answer, err := ask(ctx, stdin, stderr, term.Paint(stderr, lipgloss.NewStyle().Bold(true), fmt.Sprintf("Type %q to confirm:", name))+" ")
 	return err == nil && answer == name, err
 }
 
@@ -67,9 +66,14 @@ type Reader struct{ stdin *bufio.Reader }
 // NewReader returns a Reader of the answers in stdin.
 func NewReader(stdin io.Reader) *Reader { return &Reader{stdin: bufio.NewReader(stdin)} }
 
-// Confirm is [Confirm] for the next line of input.
+// Confirm is [Confirm] for the next line of input. question may start with blank
+// lines, but is otherwise one line.
 func (r *Reader) Confirm(ctx context.Context, stderr io.Writer, question string) (bool, error) {
-	answer, _, err := r.Ask(ctx, stderr, question+" [y/N] ")
+	text := strings.TrimLeft(question, "\n")
+	blank := question[:len(question)-len(text)]
+	text = term.Paint(stderr, lipgloss.NewStyle().Bold(true), text)
+	choices := term.Paint(stderr, lipgloss.NewStyle().Faint(true), "[y/N]")
+	answer, _, err := r.Ask(ctx, stderr, blank+text+" "+choices+" ")
 	answer = strings.ToLower(answer)
 	return err == nil && (answer == "y" || answer == "yes"), err
 }

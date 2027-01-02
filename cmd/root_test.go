@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/anthonygrimes/paddock/internal/clierr"
-	"github.com/anthonygrimes/paddock/internal/style"
+	"github.com/anthonygrimes/paddock/internal/term"
 	"github.com/spf13/cobra"
 )
 
@@ -240,9 +240,7 @@ func TestExecutePanic(t *testing.T) {
 }
 
 func TestNoColor(t *testing.T) {
-	t.Setenv("NO_COLOR", "")
-	t.Setenv("TERM", "xterm")
-	t.Cleanup(func() { style.SetNoColor(false) })
+	t.Cleanup(func() { term.SetNoColor(false) })
 	for _, tc := range []struct {
 		args     string
 		wantCode int
@@ -254,8 +252,8 @@ func TestNoColor(t *testing.T) {
 		{"version --bad --no-color", clierr.ExitUsage, false},
 	} {
 		_, stderr, code := runRoot(strings.Fields(tc.args))
-		if code != tc.wantCode || style.Allowed() != tc.allowed {
-			t.Errorf("paddock %s exited with %d (stderr %q) and allowed color = %v, want %d and %v", tc.args, code, stderr, style.Allowed(), tc.wantCode, tc.allowed)
+		if code != tc.wantCode || term.ColorAllowed() != tc.allowed {
+			t.Errorf("paddock %s exited with %d (stderr %q) and allowed color = %v, want %d and %v", tc.args, code, stderr, term.ColorAllowed(), tc.wantCode, tc.allowed)
 		}
 	}
 }

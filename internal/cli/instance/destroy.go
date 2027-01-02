@@ -12,7 +12,6 @@ import (
 	"github.com/anthonygrimes/paddock/internal/output"
 	"github.com/anthonygrimes/paddock/internal/preflight"
 	"github.com/anthonygrimes/paddock/internal/prompt"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/anthonygrimes/paddock/internal/suggest"
 	"github.com/spf13/cobra"
 )
@@ -57,8 +56,8 @@ all data in it. This cannot be undone.
 
 destroy first prints what will be deleted, then asks you to type the
 instance's name. --confirm <name> gives it up front and skips the question; it
-must match the instance being destroyed. With --json or --no-input, in CI, or
-when stdin or stderr is not a terminal, destroy does not ask: it fails unless
+must match the instance being destroyed. With --json or --no-input, or when
+stdin or stderr is not a terminal, destroy does not ask: it fails unless
 --confirm is given.
 
 --preview prints what will be deleted, but changes nothing.
@@ -137,16 +136,15 @@ func (d destroyer) run(ctx context.Context) error {
 		return err
 	}
 
-	_, _ = fmt.Fprint(d.stderr, deletionWarning(inst))
+	_, _ = fmt.Fprint(d.stderr, deletionWarning(d.stderr, inst))
 	if d.opts.confirm == "" {
 		if err := d.confirm(ctx); err != nil {
 			return err
 		}
 	}
 
-	style.Action(d.stderr, "Destroying instance %q...", d.name)
-	if err := d.client.Delete(ctx, d.name); err != nil {
-		return clierr.Unexpected(err, "could not destroy instance %q", d.name)
+	if err := d.destroy(ctx); err != nil {
+		return err
 	}
 
 	if d.opts.json {
@@ -156,9 +154,26 @@ func (d destroyer) run(ctx context.Context) error {
 		return err
 	}
 	if d.hint {
-		style.Hint(d.stderr, "run %q to make a new one", suggest.Instance("create", d.name))
+		output.Hint(d.stderr, "run %q to make a new one", suggest.Instance("create", d.name))
 	}
 	return nil
+}
+
+// destroy deletes the instance. On a terminal, it shows a spinner while it waits.
+func (d destroyer) destroy(ctx context.Context) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+
+	err := wait(cancel, d.stdin, d.stderr, fmt.Sprintf("Destroying instance %q...", d.name), func() error {
+		return d.client.Delete(ctx, d.name)
+	})
+	if err == nil {
+		return nil // even if interrupted, as the instance is gone
+	}
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	return clierr.Unexpected(err, "could not destroy instance %q", d.name)
 }
 
 // confirm returns nil only if the user types the instance's name.

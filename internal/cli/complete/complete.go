@@ -11,6 +11,7 @@ import (
 	"github.com/anthonygrimes/paddock/internal/git"
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/preflight"
+	"github.com/anthonygrimes/paddock/internal/preset"
 	"github.com/anthonygrimes/paddock/internal/projectname"
 	"github.com/anthonygrimes/paddock/internal/transfer"
 	"github.com/spf13/cobra"
@@ -150,6 +151,31 @@ func PortArg(instance *string) cobra.CompletionFunc {
 		}
 		return names, noFiles
 	}
+}
+
+// PresetArg completes a command's only argument with the names of the presets. It
+// is a cobra.CompletionFunc.
+func PresetArg(_ *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	if len(args) > 0 {
+		return nil, noFiles
+	}
+	return presets(), noFiles
+}
+
+// PresetFlag completes cmd's --preset with the names of the presets.
+func PresetFlag(cmd *cobra.Command) {
+	register(cmd, "preset", func(*cobra.Command, []string, string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		return presets(), noFiles
+	})
+}
+
+func presets() []cobra.Completion {
+	store, err := preset.Open()
+	if err != nil {
+		return nil
+	}
+	names, _ := store.Names()
+	return names
 }
 
 func register(cmd *cobra.Command, flag string, f cobra.CompletionFunc) {

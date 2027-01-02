@@ -2,15 +2,20 @@ package instance
 
 import (
 	"fmt"
+	"io"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/anthonygrimes/paddock/internal/clierr"
 	"github.com/anthonygrimes/paddock/internal/lima"
+	"github.com/anthonygrimes/paddock/internal/term"
 	"github.com/spf13/cobra"
 )
 
-func deletionWarning(inst lima.Instance) string {
-	return "This will permanently delete:\n" + deletionItems(inst)
+// deletionWarning returns what to print on w before deleting inst.
+func deletionWarning(w io.Writer, inst lima.Instance) string {
+	heading := term.Paint(w, lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Red), "This will permanently delete:")
+	return heading + "\n" + deletionItems(inst)
 }
 
 // deletionItems lists what deleting inst deletes, one item per line. It leaves out

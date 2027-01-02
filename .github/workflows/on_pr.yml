@@ -62,18 +62,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      TEMPLATE: internal/cli/instance/paddock.yaml
+      # What paddock makes of several configurations. A test keeps these up to date.
+      TEMPLATES: internal/provision/testdata
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install the oldest Lima the template supports
+      - name: Install the oldest Lima the templates support
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="$(yq -e .minimumLimaVersion "$TEMPLATE")"
+          version="$(yq -e .minimumLimaVersion "$TEMPLATES/all.yaml")"
           file="lima-$version-Linux-x86_64.tar.gz"
           cd "$RUNNER_TEMP"
           gh release download "v$version" --repo lima-vm/lima --pattern "$file"
@@ -81,20 +82,23 @@ jobs:
           mkdir lima
           tar -xzf "$file" -C lima
           echo "$RUNNER_TEMP/lima/bin" >> "$GITHUB_PATH"
-      - name: Validate template
+      - name: Validate templates
         run: |
-          limactl validate "$TEMPLATE" 2>&1 | tee "$RUNNER_TEMP/validate.log"
-          # Lima only warns about unknown fields, such as a misspelled key.
-          if grep -q 'Non-strict YAML' "$RUNNER_TEMP/validate.log"; then
-            echo "::error file=$TEMPLATE::The template has unknown fields"
-            exit 1
-          fi
+          for template in "$TEMPLATES"/*.yaml; do
+            limactl validate "$template" 2>&1 | tee "$RUNNER_TEMP/validate.log"
+            # Lima only warns about unknown fields, such as a misspelled key.
+            if grep -q 'Non-strict YAML' "$RUNNER_TEMP/validate.log"; then
+              echo "::error file=$template::The template has unknown fields"
+              exit 1
+            fi
+          done
 
   shell-scripts:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      TEMPLATE: internal/cli/instance/paddock.yaml
+      # What paddock makes of several configurations. A test keeps these up to date.
+      TEMPLATES: internal/provision/testdata
 
     steps:
       - name: Checkout repository
@@ -115,13 +119,15 @@ jobs:
           tar -xzf "$file"
           echo "$RUNNER_TEMP/shellcheck-$version" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/shellcheck-$version/shellcheck" --version
-      - name: Check the template's scripts
+      - name: Check the templates' scripts
         run: |
-          for section in provision probes; do
-            count="$(yq ".$section | length" "$TEMPLATE")"
-            for ((i = 0; i < count; i++)); do
-              echo "Checking $section $i"
-              yq -e ".${section}[$i].script" "$TEMPLATE" | shellcheck -
+          for template in "$TEMPLATES"/*.yaml; do
+            for section in provision probes; do
+              count="$(yq ".$section | length" "$template")"
+              for ((i = 0; i < count; i++)); do
+                echo "Checking $section $i of $template"
+                yq -e ".${section}[$i].script" "$template" | shellcheck -
+              done
             done
           done
       - name: Check the guest scripts

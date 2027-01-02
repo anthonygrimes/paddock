@@ -11,7 +11,6 @@ import (
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/output"
 	"github.com/anthonygrimes/paddock/internal/preflight"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/spf13/cobra"
 )
 
@@ -51,7 +50,7 @@ one JSON object, and errors are printed to stderr as JSON.`,
 		Args:              argcheck.Instance,
 		ValidArgsFunction: complete.InstanceArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runStop(cmd.Context(), client, argcheck.InstanceFrom(args), opts, cmd.OutOrStdout(), output.Progress(cmd.ErrOrStderr(), opts.json))
+			return runStop(cmd.Context(), client, argcheck.InstanceFrom(args), opts, cmd.InOrStdin(), cmd.OutOrStdout(), output.Progress(cmd.ErrOrStderr(), opts.json))
 		},
 	}
 
@@ -59,7 +58,7 @@ one JSON object, and errors are printed to stderr as JSON.`,
 	return cmd
 }
 
-func runStop(ctx context.Context, client limaClient, name string, opts stopOptions, stdout, stderr io.Writer) error {
+func runStop(ctx context.Context, client limaClient, name string, opts stopOptions, stdin io.Reader, stdout, stderr io.Writer) error {
 	inst, err := preflight.Instance(ctx, client, name)
 	if err != nil {
 		return err
@@ -72,9 +71,8 @@ func runStop(ctx context.Context, client limaClient, name string, opts stopOptio
 		return err
 	}
 
-	style.Action(stderr, "Stopping instance %q...", name)
-	if err := client.Stop(ctx, name); err != nil {
-		return clierr.Unexpected(err, "could not stop instance %q", name)
+	if err := shutDown(ctx, client, name, stdin, stderr); err != nil {
+		return err
 	}
 
 	if opts.json {
@@ -87,4 +85,22 @@ func runStop(ctx context.Context, client limaClient, name string, opts stopOptio
 	}
 	_, err = fmt.Fprintf(stdout, "Stopped instance %q\n", name)
 	return err
+}
+
+// shutDown stops the instance called name. On a terminal, it shows a spinner while
+// it waits.
+func shutDown(ctx context.Context, client limaClient, name string, stdin io.Reader, stderr io.Writer) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+
+	err := wait(cancel, stdin, stderr, fmt.Sprintf("Stopping instance %q...", name), func() error {
+		return client.Stop(ctx, name)
+	})
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	if err != nil {
+		return clierr.Unexpected(err, "could not stop instance %q", name)
+	}
+	return nil
 }

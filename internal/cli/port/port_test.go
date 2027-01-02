@@ -74,6 +74,10 @@ func TestLifecycle(t *testing.T) {
 	wantOutput(t, "Forwarded "+addr+" to port 3000 in instance \"paddock\"\n", "==> Forwarding port 3000 of instance \"paddock\"...\n", "add", "3000", "--host-port", host)
 	wantOutput(t, addr+" is already forwarded to port 3000 in instance \"paddock\"\n", "", "add", "3000", "--host-port", host)
 	wantOutput(t, "3000   "+addr+"\n", "", "list")
+	stdout, _, err := clitest.Run(t.Context(), newListCommand(lima.Client{}, func(any) bool { return true }), "")
+	if want := "PORT  HOST ADDRESS\n3000  " + addr + "\n"; err != nil || stdout != want {
+		t.Errorf("list at a terminal = %v and printed %q, want nil and %q", err, stdout, want)
+	}
 	wantError(t, clierr.ExitConflict, "already forwarded from "+addr, "paddock port remove 3000", "add", "3000", "--host-port", "1")
 	wantOutput(t, "Stopped forwarding "+addr+" to port 3000 in instance \"paddock\"\n", "", "remove", "3000")
 	wantOutput(t, "Port 3000 in instance \"paddock\" is not forwarded\n", "", "remove", "3000")
@@ -128,7 +132,7 @@ func TestListEmptyOnTerminal(t *testing.T) {
 	setup(t)
 	cmd := newListCommand(lima.Client{}, func(any) bool { return true })
 	stdout, stderr, err := clitest.Run(t.Context(), cmd, "")
-	want := "No forwarded ports in instance \"paddock\". Forward one with: paddock port add <port>\n"
+	want := "No forwarded ports found in instance \"paddock\".\nHint: run \"paddock port add <port>\" to forward one\n"
 	if err != nil || stdout != "" || stderr != want {
 		t.Errorf("list = %v and printed %q, and %q to stderr, want nil, nothing and %q", err, stdout, stderr, want)
 	}

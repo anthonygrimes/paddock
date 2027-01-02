@@ -43,7 +43,7 @@ paddock port add 3000 --host-port 8080 --instance dev
 ## list
 
 List the forwarded ports of an instance, one per line, each with the address on your machine that leads to it. This only
-shows ports forwarded by paddock itself, not all ports forwarded on the machine.
+shows ports forwarded by paddock itself, not all ports forwarded on the machine. On a terminal, they are shown under a header; piped output has no header.
 
 ```sh
 paddock port list [flags]

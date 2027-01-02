@@ -5,16 +5,16 @@ import (
 	"io"
 	"regexp"
 	"strconv"
-
-	"github.com/anthonygrimes/paddock/internal/style"
 )
 
+// Escape sequences, rather than Lip Gloss styles, because a line may be written
+// in parts: its color starts before its end is known.
 const (
-	bold  = style.Bold
-	red   = style.Red
-	green = style.Green
-	cyan  = style.Cyan
-	reset = style.Reset
+	bold  = "\x1b[1m"
+	red   = "\x1b[31m"
+	green = "\x1b[32m"
+	cyan  = "\x1b[36m"
+	reset = "\x1b[m"
 )
 
 // maxHeader is how much of a line outside a hunk is needed to tell what it is.

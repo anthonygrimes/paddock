@@ -18,10 +18,11 @@ import (
 	"github.com/anthonygrimes/paddock/internal/cli/doctor"
 	"github.com/anthonygrimes/paddock/internal/cli/instance"
 	"github.com/anthonygrimes/paddock/internal/cli/port"
+	"github.com/anthonygrimes/paddock/internal/cli/preset"
 	"github.com/anthonygrimes/paddock/internal/cli/project"
 	"github.com/anthonygrimes/paddock/internal/cli/version"
 	"github.com/anthonygrimes/paddock/internal/clierr"
-	"github.com/anthonygrimes/paddock/internal/style"
+	"github.com/anthonygrimes/paddock/internal/term"
 	"github.com/spf13/cobra"
 )
 
@@ -53,7 +54,7 @@ func Execute() int {
 // execute runs root with args, prints any error to stderr and returns the exit
 // code.
 func execute(root *cobra.Command, args []string, stderr io.Writer) (code int) {
-	style.SetNoColor(wantsFlag(args, "--no-color"))
+	term.SetNoColor(wantsFlag(args, "--no-color"))
 	printError := clierr.Print
 	if wantsFlag(args, "--json") {
 		printError = clierr.PrintJSON
@@ -144,7 +145,7 @@ Commands use the one named "paddock" unless you name another.`,
 		Example: `  # Check that this machine can run paddock
   paddock doctor
 
-  # Create the default instance, boot it and open a shell in it
+  # Choose what to install in the default instance, boot it and open a shell in it
   paddock instance create
   paddock instance start
   paddock instance connect
@@ -186,7 +187,7 @@ Commands use the one named "paddock" unless you name another.`,
 	root.SetUsageTemplate(root.UsageTemplate() + "\nDocumentation: " + docsURL + "\n")
 
 	root.SetHelpCommand(newHelpCommand())
-	root.AddCommand(doctor.New(), instance.New(), port.New(), project.New(), version.New())
+	root.AddCommand(doctor.New(), instance.New(), port.New(), preset.New(), project.New(), version.New())
 	configureCompletion(root)
 	return root
 }

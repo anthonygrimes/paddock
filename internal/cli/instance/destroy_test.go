@@ -83,7 +83,6 @@ func TestDestroyPreview(t *testing.T) {
 }
 
 func TestDestroyNoInput(t *testing.T) {
-	t.Setenv("CI", "")
 	f := limatest.New(lima.StatusRunning)
 	_, stderr, err := clitest.Run(context.Background(), newDestroyCommand(f, always), "paddock\n", "--no-input")
 	if code := clierr.ExitCode(err); code != clierr.ExitUsage || strings.Contains(stderr, "to confirm") || f.VM == nil {
@@ -92,7 +91,6 @@ func TestDestroyNoInput(t *testing.T) {
 }
 
 func TestDestroyPrompt(t *testing.T) {
-	t.Setenv("CI", "")
 	unreadable := map[string]error{"Instance": errors.New("boom")}
 	for _, tc := range []struct {
 		name     string
@@ -127,7 +125,6 @@ func TestDestroyPrompt(t *testing.T) {
 }
 
 func TestDestroyErrors(t *testing.T) {
-	t.Setenv("CI", "")
 	for _, tc := range []struct {
 		name       string
 		client     *limatest.Fake
@@ -269,7 +266,6 @@ func TestDestroyDeleteFails(t *testing.T) {
 }
 
 func TestDestroyNamed(t *testing.T) {
-	t.Setenv("CI", "")
 	f := limatest.NewNamed("dev", lima.StatusRunning)
 	_, _, err := clitest.Run(context.Background(), newDestroyCommand(f, always), "paddock\n", "dev")
 	if clierr.ExitCode(err) != clierr.ExitConflict || f.VM == nil {

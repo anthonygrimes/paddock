@@ -17,7 +17,6 @@ import (
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/output"
 	"github.com/anthonygrimes/paddock/internal/preflight"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/anthonygrimes/paddock/internal/suggest"
 	"github.com/spf13/cobra"
 )
@@ -120,7 +119,7 @@ func runAdd(ctx context.Context, client lima.Client, p lima.Port, opts addOption
 		return err
 	}
 
-	style.Action(stderr, "Forwarding port %d of instance %q...", p.Guest, opts.instance)
+	output.Action(stderr, "Forwarding port %d of instance %q...", p.Guest, opts.instance)
 	if err := client.AddPort(ctx, inst, p); err != nil {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)

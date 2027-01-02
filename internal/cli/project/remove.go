@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/anthonygrimes/paddock/internal/cli/argcheck"
 	"github.com/anthonygrimes/paddock/internal/cli/complete"
 	"github.com/anthonygrimes/paddock/internal/clierr"
@@ -16,8 +17,8 @@ import (
 	"github.com/anthonygrimes/paddock/internal/output"
 	"github.com/anthonygrimes/paddock/internal/preflight"
 	"github.com/anthonygrimes/paddock/internal/prompt"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/anthonygrimes/paddock/internal/suggest"
+	"github.com/anthonygrimes/paddock/internal/term"
 	"github.com/anthonygrimes/paddock/internal/transfer"
 	"github.com/spf13/cobra"
 )
@@ -71,8 +72,8 @@ run remove inside it, remove also deletes the refs under refs/paddock/ that
 
 remove first prints what will be deleted, including how much work exists only in
 the VM, then asks you to confirm. --yes skips the question. With --json or
---no-input, in CI, or when stdin or stderr is not a terminal, remove does not
-ask: it fails unless --yes is given.
+--no-input, or when stdin or stderr is not a terminal, remove does not ask: it
+fails unless --yes is given.
 
 --preview prints what would be deleted, but changes nothing.
 
@@ -182,13 +183,14 @@ func (r remover) run(ctx context.Context) error {
 	}
 
 	if state.Exists {
-		_, _ = fmt.Fprint(r.stderr, "This will permanently delete:\n", items)
+		heading := term.Paint(r.stderr, lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Red), "This will permanently delete:")
+		_, _ = fmt.Fprintf(r.stderr, "%s\n%s", heading, items)
 		if !r.opts.yes {
 			if err := r.confirm(ctx); err != nil {
 				return err
 			}
 		}
-		style.Action(r.stderr, "Removing project %q...", r.name)
+		output.Action(r.stderr, "Removing project %q...", r.name)
 		if err := r.client.DeleteProject(ctx, r.opts.instance, r.name); err != nil {
 			return clierr.Unexpected(err, "could not delete project %q from instance %q", r.name, r.opts.instance)
 		}

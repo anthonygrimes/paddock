@@ -13,7 +13,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/anthonygrimes/paddock/internal/style"
+	"charm.land/lipgloss/v2"
+	"github.com/anthonygrimes/paddock/internal/term"
 )
 
 // Exit codes are part of paddock's API
@@ -116,19 +117,21 @@ func Print(w io.Writer, err error) {
 	if errors.As(err, &exit) {
 		return
 	}
+	errorLabel := term.Paint(w, lipgloss.NewStyle().Foreground(lipgloss.Red), "Error:")
 	var e *Error
 	if !errors.As(err, &e) {
-		_, _ = fmt.Fprintf(w, "%s %s\n", style.Label(w, style.ErrorLabel), err)
+		_, _ = fmt.Fprintf(w, "%s %s\n", errorLabel, err)
 		return
 	}
-	_, _ = fmt.Fprintf(w, "%s %s\n", style.Label(w, style.ErrorLabel), e.Msg)
+	_, _ = fmt.Fprintf(w, "%s %s\n", errorLabel, e.Msg)
 	if e.Err != nil {
 		for _, line := range strings.Split(strings.TrimSpace(e.Err.Error()), "\n") {
-			_, _ = fmt.Fprintf(w, "  %s\n", line)
+			_, _ = fmt.Fprintf(w, "  %s\n", term.Paint(w, lipgloss.NewStyle().Faint(true), line))
 		}
 	}
 	if e.Run != "" {
-		_, _ = fmt.Fprintf(w, "%s %s\n", style.Label(w, style.RunLabel), e.Run)
+		label := term.Paint(w, lipgloss.NewStyle().Foreground(lipgloss.Green), "Run:")
+		_, _ = fmt.Fprintf(w, "%s %s\n", label, term.Paint(w, lipgloss.NewStyle().Bold(true), e.Run))
 	}
 	if e.Report {
 		r := newReport()

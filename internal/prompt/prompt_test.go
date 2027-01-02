@@ -68,18 +68,14 @@ func TestInteractive(t *testing.T) {
 	stdin, stderr := strings.NewReader(""), new(strings.Builder)
 	for _, tc := range []struct {
 		name      string
-		ci        string
 		terminals []any
 		want      bool
 	}{
 		{name: "both terminals", terminals: []any{stdin, stderr}, want: true},
 		{name: "stdin only", terminals: []any{stdin}},
 		{name: "stderr only", terminals: []any{stderr}},
-		{name: "CI", ci: "true", terminals: []any{stdin, stderr}},
-		{name: "CI=false", ci: "false", terminals: []any{stdin, stderr}, want: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("CI", tc.ci)
 			isTerminal := func(stream any) bool {
 				for _, s := range tc.terminals {
 					if s == stream {

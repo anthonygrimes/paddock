@@ -14,7 +14,6 @@ import (
 	"github.com/anthonygrimes/paddock/internal/output"
 	"github.com/anthonygrimes/paddock/internal/quarantine"
 	"github.com/anthonygrimes/paddock/internal/review"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/anthonygrimes/paddock/internal/suggest"
 	"github.com/anthonygrimes/paddock/internal/term"
 	"github.com/spf13/cobra"
@@ -159,7 +158,7 @@ func runPull(ctx context.Context, client lima.Client, path string, opts pullOpti
 		return output.WriteJSON(stdout, res)
 	}
 	if flagged := review.Flagged(files); len(flagged) > 0 {
-		style.Warning(stderr, "look closely at %s before you merge:", output.Count(len(flagged), "file"))
+		output.Warning(stderr, "look closely at %s before you merge:", output.Count(len(flagged), "file"))
 		if err := review.WriteList(stderr, flagged, -1); err != nil {
 			return err
 		}
@@ -191,10 +190,10 @@ func printAcceptance(stdout, stderr io.Writer, work *quarantine.Work, a quaranti
 		return err
 	}
 	if review.HasHook(files) {
-		style.Warning(stderr, "the work changes git hooks; once it is merged, later git commands may run them")
+		output.Warning(stderr, "the work changes git hooks; once it is merged, later git commands may run them")
 	}
 	if hint {
-		style.Hint(stderr, "merge it with: %s", work.MergeCommand(files))
+		output.Hint(stderr, "merge it with: %s", work.MergeCommand(files))
 	}
 	return nil
 }

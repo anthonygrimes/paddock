@@ -115,7 +115,7 @@ paddock project review [path] [flags]
 | `--json`            | Print the result as JSON                                       |
 
 In a terminal, you can read the changes to each file, then accept or reject them. With `--diff`, `--json` or
-`--no-input`, in CI, or when a standard stream is not a terminal, `review` does not ask, and changes nothing.
+`--no-input`, or when a standard stream is not a terminal, `review` does not ask, and changes nothing.
 
 [Reviewing changes](/paddock/guides/reviewing/) explains what `review` shows and how it keeps your machine safe.
 
@@ -236,7 +236,7 @@ paddock project reset --branch main --yes
 
 ## list
 
-List the projects in an instance, one per line, each with the branch that is checked out in the instance.
+List the projects in an instance, one per line, each with the branch that is checked out in the instance. On a terminal, they are shown under a header; piped output has no header.
 
 ```sh
 paddock project list [flags]

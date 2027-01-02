@@ -22,7 +22,7 @@ import (
 	"github.com/anthonygrimes/paddock/internal/prompt"
 	"github.com/anthonygrimes/paddock/internal/quarantine"
 	"github.com/anthonygrimes/paddock/internal/review"
-	"github.com/anthonygrimes/paddock/internal/style"
+	"github.com/anthonygrimes/paddock/internal/term"
 	"github.com/spf13/cobra"
 )
 
@@ -98,8 +98,8 @@ the host has and the branch's tip, not those of each commit.
 In a terminal you can then read the changes to each file, and accept or reject
 them. Accepting is what "paddock project pull" does: it creates the branch
 paddock/<branch> and changes no files. Rejecting changes nothing, in the VM
-either. With --diff, --json or --no-input, in CI, or when a standard stream is
-not a terminal, review does not ask, and changes nothing.
+either. With --diff, --json or --no-input, or when a standard stream is not a
+terminal, review does not ask, and changes nothing.
 
 Only commits are reviewed. review warns about uncommitted changes in the VM.
 
@@ -129,7 +129,7 @@ printed to stderr as JSON. If review fails, that object may be cut short.`,
 				show:   show,
 			}
 			terminal := isTerminal(r.stdout)
-			r.color = terminal && !opts.json && style.Allowed()
+			r.color = terminal && !opts.json && term.ColorAllowed()
 			r.ask = terminal && !opts.diff && !opts.json && !opts.noInput && prompt.Interactive(isTerminal, cmd.InOrStdin(), cmd.ErrOrStderr())
 			return r.run(cmd.Context(), client, argcheck.PathFrom(args))
 		},
@@ -167,7 +167,7 @@ func (r *reviewer) run(ctx context.Context, client lima.Client, path string) (er
 	}
 
 	if r.work.Uncommitted > 0 {
-		style.Warning(r.stderr, "uncommitted changes to %s in the instance are not reviewed; commit them there first if you want them", output.Count(r.work.Uncommitted, "file"))
+		output.Warning(r.stderr, "uncommitted changes to %s in the instance are not reviewed; commit them there first if you want them", output.Count(r.work.Uncommitted, "file"))
 	}
 	if r.work.Empty {
 		_, err := fmt.Fprintf(r.stdout, "No new commits in project %q on %s\n", r.work.Project, r.work.Branch)
@@ -195,7 +195,7 @@ func (r *reviewer) run(ctx context.Context, client lima.Client, path string) (er
 		}
 		r.warnInvisible(invisible)
 	}
-	style.Hint(r.stderr, "pull these commits with: %s", r.work.PullCommand())
+	output.Hint(r.stderr, "pull these commits with: %s", r.work.PullCommand())
 	return nil
 }
 
@@ -253,7 +253,7 @@ func (r *reviewer) writePatch(ctx context.Context, file *review.File, w io.Write
 
 func (r *reviewer) warnInvisible(found bool) {
 	if found {
-		style.Warning(r.stderr, `there are invisible characters in these changes, shown as escapes such as \u202e; they can make code look different from what it does`)
+		output.Warning(r.stderr, `there are invisible characters in these changes, shown as escapes such as \u202e; they can make code look different from what it does`)
 	}
 }
 

@@ -17,8 +17,8 @@ import (
 
 	"github.com/anthonygrimes/paddock/internal/clierr"
 	"github.com/anthonygrimes/paddock/internal/git"
+	"github.com/anthonygrimes/paddock/internal/output"
 	"github.com/anthonygrimes/paddock/internal/preflight"
-	"github.com/anthonygrimes/paddock/internal/style"
 	"github.com/anthonygrimes/paddock/internal/suggest"
 )
 
@@ -109,10 +109,10 @@ func describe(path string) string {
 // advice, so it says nothing of what it cannot find out.
 func (s Source) Warn(ctx context.Context, stderr io.Writer) {
 	if dirty, err := s.Repo.Dirty(ctx); err == nil && dirty {
-		style.Warning(stderr, "uncommitted changes are not sent; commit them first if the instance needs them")
+		output.Warning(stderr, "uncommitted changes are not sent; commit them first if the instance needs them")
 	}
 	if has, err := s.Repo.HasSubmodules(ctx, s.Commit); err == nil && has {
-		style.Warning(stderr, "submodules are not sent; their folders will be empty in the instance")
+		output.Warning(stderr, "submodules are not sent; their folders will be empty in the instance")
 	}
 }
 

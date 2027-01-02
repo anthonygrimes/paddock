@@ -20,6 +20,7 @@ type limaClient interface {
 	Instances(ctx context.Context) ([]lima.Instance, error)
 	Validate(ctx context.Context, template io.Reader) error
 	Create(ctx context.Context, name string, template io.Reader) error
+	RecordPreset(inst lima.Instance, preset string) error
 	Start(ctx context.Context, name string) error
 	FailedProvisionStep(ctx context.Context, name string) (string, error)
 	MakeProjectsDir(ctx context.Context, name string) error
@@ -37,7 +38,7 @@ func New() *cobra.Command {
 
 Every command but list takes the name of the instance to act on. Without one, it
 acts on the default instance, "paddock".`,
-		Example: `  # Create the default instance, boot it and open a shell in it
+		Example: `  # Choose what to install in the default instance, boot it and open a shell in it
   paddock instance create
   paddock instance start
   paddock instance connect
@@ -61,7 +62,7 @@ acts on the default instance, "paddock".`,
 	client := lima.Client{}
 	cmd.AddCommand(
 		newConnectCommand(client),
-		newCreateCommand(client, term.IsTerminal),
+		newCreateCommand(client, term.IsTerminal, askForm),
 		newDestroyCommand(client, term.IsTerminal),
 		newListCommand(client, term.IsTerminal),
 		newRestartCommand(client),

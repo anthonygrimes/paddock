@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,22 +15,61 @@ import (
 	"github.com/anthonygrimes/paddock/internal/clierr"
 	"github.com/anthonygrimes/paddock/internal/lima"
 	"github.com/anthonygrimes/paddock/internal/lima/limatest"
+	"github.com/anthonygrimes/paddock/internal/preset"
+	"github.com/anthonygrimes/paddock/internal/provision"
 )
+
+// neverAsk is the form for when there is nobody to fill it in.
+func neverAsk(context.Context, string, io.Reader, io.Writer) (answers, error) {
+	return answers{}, errors.New("the form was shown")
+}
+
+// answer returns a form that is filled in with a.
+func answer(a answers) asker {
+	return func(context.Context, string, io.Reader, io.Writer) (answers, error) { return a, nil }
+}
 
 // runCreate runs create with no terminal attached.
 func runCreate(f *limatest.Fake, stdin string, args ...string) (stdout, stderr string, err error) {
-	return clitest.Run(context.Background(), newCreateCommand(f, never), stdin, args...)
+	return clitest.Run(context.Background(), newCreateCommand(f, never, neverAsk), stdin, args...)
+}
+
+// small is the configuration in the preset that usePresets saves.
+var small = provision.Config{CPUs: 2, MemoryGiB: 4, DiskGiB: 20, Tools: []string{"go"}}
+
+// usePresets gives the test presets of its own, with one called "web".
+func usePresets(t *testing.T) preset.Store {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	store, err := preset.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save("web", small); err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
+func rendered(t *testing.T, c provision.Config) string {
+	t.Helper()
+	data, err := provision.Render(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
 }
 
 func TestCreate(t *testing.T) {
+	usePresets(t)
 	const (
 		summary  = "Created instance \"paddock\": 4 CPUs, 8 GiB memory, 40 GiB disk (vz, aarch64)\n"
-		creating = "==> Creating instance \"paddock\" from built-in template...\n"
+		creating = "==> Creating instance \"paddock\" from preset \"web\"...\n"
 		deleting = "==> Deleting existing instance \"paddock\"...\n"
 		warning  = "This will permanently delete:\n" +
 			"  - the Lima VM \"paddock\" (Running)\n" +
 			"  - its disk and all data in it, including any projects\n"
-		instance = `"instance":{"name":"paddock","vm_name":"paddock","status":"Stopped","vm_type":"vz","arch":"aarch64","cpus":4,"memory_bytes":8589934592,"disk_bytes":42949672960},"next":"paddock instance start"}` + "\n"
+		instance = `"instance":{"name":"paddock","vm_name":"paddock","status":"Stopped","vm_type":"vz","arch":"aarch64","cpus":4,"memory_bytes":8589934592,"disk_bytes":42949672960,"preset":"web"},"next":"paddock instance start"}` + "\n"
 	)
 	for _, tc := range []struct {
 		name       string
@@ -51,7 +90,7 @@ func TestCreate(t *testing.T) {
 			name:       "JSON",
 			client:     &limatest.Fake{},
 			args:       []string{"--json"},
-			wantStdout: `{"outcome":"created","template":"built-in",` + instance,
+			wantStdout: `{"outcome":"created","template":"preset","preset":"web",` + instance,
 			wantCalls:  []string{"Create"},
 		},
 		{
@@ -66,19 +105,19 @@ func TestCreate(t *testing.T) {
 			name:       "overwrite as JSON",
 			client:     limatest.New(lima.StatusRunning),
 			args:       []string{"--overwrite", "--confirm=paddock", "--json"},
-			wantStdout: `{"outcome":"replaced","template":"built-in",` + instance,
+			wantStdout: `{"outcome":"replaced","template":"preset","preset":"web",` + instance,
 			wantCalls:  []string{"Delete", "Create"},
 		},
 		{
 			name:       "overwrite without an instance needs no confirmation",
 			client:     &limatest.Fake{},
 			args:       []string{"--overwrite", "--json"},
-			wantStdout: `{"outcome":"created","template":"built-in",` + instance,
+			wantStdout: `{"outcome":"created","template":"preset","preset":"web",` + instance,
 			wantCalls:  []string{"Create"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			stdout, stderr, err := runCreate(tc.client, "", tc.args...)
+			stdout, stderr, err := runCreate(tc.client, "", append(tc.args, "--preset", "web")...)
 			if err != nil {
 				t.Fatalf("create %q = %v, want nil", tc.args, err)
 			}
@@ -91,8 +130,8 @@ func TestCreate(t *testing.T) {
 			if !slices.Equal(tc.client.Calls, tc.wantCalls) {
 				t.Errorf("create %q called %q, want %q", tc.args, tc.client.Calls, tc.wantCalls)
 			}
-			if tc.client.Template != string(defaultTemplate) {
-				t.Errorf("create %q used template %q, want the built-in one", tc.args, tc.client.Template)
+			if want := rendered(t, small); tc.client.Template != want {
+				t.Errorf("create %q used template %q, want %q", tc.args, tc.client.Template, want)
 			}
 		})
 	}
@@ -117,6 +156,10 @@ func TestCreateCustomTemplate(t *testing.T) {
 
 // Every error here must leave an existing instance alone.
 func TestCreateErrors(t *testing.T) {
+	store := usePresets(t)
+	if err := os.WriteFile(store.Path("bad"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	missing := filepath.Join(t.TempDir(), "nope.yaml")
 	invalid := map[string]error{"Validate": &lima.CommandError{Output: "bad", Err: errors.New("exit status 1")}}
 
@@ -138,9 +181,9 @@ func TestCreateErrors(t *testing.T) {
 		{
 			name:     "named without confirmation",
 			client:   limatest.NewNamed("dev", "Running"),
-			args:     []string{"dev", "--overwrite"},
+			args:     []string{"dev", "--overwrite", "--preset", "web"},
 			wantCode: clierr.ExitUsage,
-			wantRun:  "paddock instance create dev --overwrite --confirm dev",
+			wantRun:  "paddock instance create dev --overwrite --confirm dev --preset web",
 		},
 		{
 			name:     "confirms the default instead of the named",
@@ -177,9 +220,64 @@ func TestCreateErrors(t *testing.T) {
 			name:     "overwrite without confirmation",
 			client:   limatest.New(lima.StatusRunning),
 			stdin:    "paddock\n", // not a terminal, so not an answer
-			args:     []string{"--overwrite"},
+			args:     []string{"--overwrite", "--preset", "web"},
 			wantCode: clierr.ExitUsage,
-			wantRun:  "paddock instance create --overwrite --confirm paddock",
+			wantRun:  "paddock instance create --overwrite --confirm paddock --preset web",
+		},
+		{
+			name:     "nobody to ask",
+			client:   &limatest.Fake{},
+			wantCode: clierr.ExitUsage,
+			wantRun:  "paddock instance create --preset <name>",
+		},
+		{
+			name:     "nobody to ask what to overwrite with",
+			client:   limatest.NewNamed("dev", "Running"),
+			args:     []string{"dev", "--overwrite", "--confirm", "dev"},
+			wantCode: clierr.ExitUsage,
+			wantRun:  "paddock instance create dev --preset <name>",
+		},
+		{
+			name:     "preset and template",
+			client:   limatest.New(lima.StatusRunning),
+			args:     []string{"--overwrite", "--confirm", "paddock", "--preset", "web", "--template", "-"},
+			wantCode: clierr.ExitUsage,
+			wantRun:  "create --help",
+		},
+		{
+			name:     "missing preset",
+			client:   limatest.New(lima.StatusRunning),
+			args:     []string{"--overwrite", "--confirm", "paddock", "--preset", "nope"},
+			wantCode: clierr.ExitNotFound,
+			wantRun:  "paddock preset list",
+		},
+		{
+			name:     "damaged preset",
+			client:   limatest.New(lima.StatusRunning),
+			args:     []string{"--overwrite", "--confirm", "paddock", "--preset", "bad"},
+			wantCode: clierr.ExitRuntime,
+			wantRun:  "paddock preset remove bad",
+		},
+		{
+			name:     "invalid preset name",
+			client:   &limatest.Fake{},
+			args:     []string{"--preset", "../web"},
+			wantCode: clierr.ExitUsage,
+			wantRun:  "create --help",
+		},
+		{
+			name:     "empty preset name",
+			client:   &limatest.Fake{},
+			args:     []string{"--preset="},
+			wantCode: clierr.ExitUsage,
+			wantRun:  "create --help",
+		},
+		{
+			name:     "empty template path",
+			client:   &limatest.Fake{},
+			args:     []string{"--template="},
+			wantCode: clierr.ExitUsage,
+			wantRun:  "create --help",
 		},
 		{
 			name:     "wrong name",
@@ -264,7 +362,6 @@ func TestCreateUnreadableTemplate(t *testing.T) {
 }
 
 func TestCreateOverwritePrompt(t *testing.T) {
-	t.Setenv("CI", "")
 	for _, tc := range []struct {
 		name     string
 		errs     map[string]error
@@ -279,7 +376,7 @@ func TestCreateOverwritePrompt(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := limatest.New(lima.StatusRunning)
 			f.Errs = tc.errs
-			_, stderr, err := clitest.Run(context.Background(), newCreateCommand(f, always), tc.answer, "--overwrite")
+			_, stderr, err := clitest.Run(context.Background(), newCreateCommand(f, always, answer(answers{config: small})), tc.answer, "--overwrite")
 			if code := clierr.ExitCode(err); code != tc.wantCode {
 				t.Errorf("create --overwrite answered %q = %v (exit code %d), want exit code %d", tc.answer, err, code, tc.wantCode)
 			}
@@ -296,18 +393,19 @@ func TestCreateOverwritePrompt(t *testing.T) {
 	}
 }
 
-// A failure with the built-in template is paddock's fault; with the user's own
+// A failure with a template that paddock made is paddock's fault; with the user's own
 // template, it is most likely theirs.
 func TestCreateFailure(t *testing.T) {
+	usePresets(t)
 	for _, tc := range []struct {
 		name       string
 		args       []string
 		deleteErr  error
 		wantReport bool
 	}{
-		{name: "built-in template", wantReport: true},
+		{name: "preset", args: []string{"--preset", "web"}, wantReport: true},
 		{name: "own template", args: []string{"--template", "-"}},
-		{name: "rollback fails", args: []string{"--json"}, deleteErr: errors.New("stuck"), wantReport: true},
+		{name: "rollback fails", args: []string{"--preset", "web", "--json"}, deleteErr: errors.New("stuck"), wantReport: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			boom := errors.New("boom")
@@ -336,6 +434,7 @@ func TestCreateFailure(t *testing.T) {
 }
 
 func TestCreateInterrupted(t *testing.T) {
+	usePresets(t)
 	cause := errors.New("interrupted")
 	ctx, cancel := context.WithCancelCause(context.Background())
 	f := &limatest.Fake{
@@ -343,7 +442,7 @@ func TestCreateInterrupted(t *testing.T) {
 		Errs:     map[string]error{"Create": errors.New("signal: interrupt")},
 		OnCall:   func(string) { cancel(cause) },
 	}
-	_, _, err := clitest.Run(ctx, newCreateCommand(f, never), "")
+	_, _, err := clitest.Run(ctx, newCreateCommand(f, never, neverAsk), "", "--preset", "web")
 	if !errors.Is(err, cause) {
 		t.Errorf("create = %v, want %v", err, cause)
 	}
@@ -353,6 +452,7 @@ func TestCreateInterrupted(t *testing.T) {
 }
 
 func TestCreateSucceedsWithoutDetails(t *testing.T) {
+	usePresets(t)
 	for _, tc := range []struct {
 		name       string
 		args       []string
@@ -363,7 +463,7 @@ func TestCreateSucceedsWithoutDetails(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &limatest.Fake{Errs: map[string]error{"Instance": errors.New("list failed")}}
-			stdout, stderr, err := runCreate(f, "", tc.args...)
+			stdout, stderr, err := runCreate(f, "", append(tc.args, "--preset", "web")...)
 			if err != nil {
 				t.Fatalf("create %q = %v, want nil", tc.args, err)
 			}
@@ -381,13 +481,65 @@ func TestCreateSucceedsWithoutDetails(t *testing.T) {
 	}
 }
 
-// TestDefaultTemplateIsValid checks the built-in template with the real limactl.
-func TestDefaultTemplateIsValid(t *testing.T) {
-	if _, err := exec.LookPath(lima.Binary); err != nil {
-		t.Skip("limactl is not installed")
+func TestCreateFromForm(t *testing.T) {
+	store := usePresets(t)
+	create := func(f *limatest.Fake, ask asker, stdin string, args ...string) (stderr string, err error) {
+		t.Helper()
+		_, stderr, err = clitest.Run(context.Background(), newCreateCommand(f, always, ask), stdin, args...)
+		return stderr, err
 	}
-	if err := (lima.Client{}).Validate(context.Background(), strings.NewReader(string(defaultTemplate))); err != nil {
-		t.Errorf("Validate(built-in template) = %v, want nil", err)
+
+	f := &limatest.Fake{}
+	stderr, err := create(f, answer(answers{config: small}), "")
+	if want := "==> Creating instance \"paddock\"...\n"; err != nil || !strings.HasPrefix(stderr, want) {
+		t.Errorf("create = %v and printed %q to stderr, want nil and %q first", err, stderr, want)
+	}
+	if want := rendered(t, small); f.Template != want {
+		t.Errorf("create used template %q, want %q", f.Template, want)
+	}
+
+	// What is saved can be used again.
+	f = &limatest.Fake{}
+	stderr, err = create(f, answer(answers{config: small, saveAs: "mine"}), "", "dev")
+	if want := "==> Saved preset \"mine\"\nHint: next time, run \"paddock instance create dev --preset mine\" to skip the questions\n"; err != nil || !strings.HasPrefix(stderr, want) {
+		t.Errorf("create = %v and printed %q to stderr, want nil and %q first", err, stderr, want)
+	}
+	if f.VM.Preset != "mine" {
+		t.Errorf("the instance's preset is %q, want mine", f.VM.Preset)
+	}
+	if got, err := store.Load("mine"); err != nil || got.CPUs != small.CPUs {
+		t.Errorf("the preset is %+v, %v, want %+v", got, err, small)
+	}
+	if _, err := create(&limatest.Fake{}, neverAsk, "", "dev", "--preset", "mine"); err != nil {
+		t.Errorf("create --preset mine = %v, want nil", err)
+	}
+
+	// Anything that stops the form leaves an existing instance alone.
+	cancelled := errors.New("cancelled")
+	for name, ask := range map[string]asker{
+		"cancelled":    func(context.Context, string, io.Reader, io.Writer) (answers, error) { return answers{}, cancelled },
+		"preset taken": answer(answers{config: small, saveAs: "web"}),
+	} {
+		f := limatest.New(lima.StatusRunning)
+		if _, err := create(f, ask, "", "--overwrite", "--confirm", "paddock"); err == nil || len(f.Calls) > 0 {
+			t.Errorf("%s: create = %v and called %q, want an error and nothing changed", name, err, f.Calls)
+		}
+	}
+
+	// Each of these means that there is nobody to fill it in.
+	for _, flag := range []string{"--json", "--no-input"} {
+		if _, err := create(&limatest.Fake{}, neverAsk, "", flag); clierr.ExitCode(err) != clierr.ExitUsage {
+			t.Errorf("create %s = %v, want a usage error", flag, err)
+		}
+	}
+}
+
+func TestCreateCannotRecordPreset(t *testing.T) {
+	usePresets(t)
+	f := &limatest.Fake{Errs: map[string]error{"RecordPreset": errors.New("disk full")}}
+	stdout, stderr, err := runCreate(f, "", "--preset", "web")
+	if err != nil || !strings.HasPrefix(stdout, "Created instance") || !strings.Contains(stderr, "Warning: could not note which preset") {
+		t.Errorf("create = %v and printed %q, and %q to stderr, want a warning only", err, stdout, stderr)
 	}
 }
 
@@ -400,18 +552,18 @@ func TestFormatBytes(t *testing.T) {
 }
 
 func TestCreateNamed(t *testing.T) {
-	t.Setenv("CI", "")
+	usePresets(t)
 	f := &limatest.Fake{}
-	stdout, _, err := runCreate(f, "", "dev", "--json")
-	const want = `{"outcome":"created","template":"built-in","instance":{"name":"dev","vm_name":"paddock-dev","status":"Stopped","vm_type":"vz","arch":"aarch64","cpus":4,"memory_bytes":8589934592,"disk_bytes":42949672960},"next":"paddock instance start dev"}` + "\n"
+	stdout, _, err := runCreate(f, "", "dev", "--json", "--preset", "web")
+	const want = `{"outcome":"created","template":"preset","preset":"web","instance":{"name":"dev","vm_name":"paddock-dev","status":"Stopped","vm_type":"vz","arch":"aarch64","cpus":4,"memory_bytes":8589934592,"disk_bytes":42949672960,"preset":"web"},"next":"paddock instance start dev"}` + "\n"
 	if err != nil || stdout != want {
 		t.Errorf("create dev --json = %v and printed %q, want nil and %q", err, stdout, want)
 	}
 
 	f.VM.Status = lima.StatusRunning
-	_, stderr, err := clitest.Run(context.Background(), newCreateCommand(f, always), "dev\n", "dev", "--overwrite")
+	_, stderr, err := clitest.Run(context.Background(), newCreateCommand(f, always, neverAsk), "dev\n", "dev", "--overwrite", "--preset", "web")
 	const wantStderr = "This will permanently delete:\n  - the Lima VM \"paddock-dev\" (Running)\n  - its disk and all data in it, including any projects\nType \"dev\" to confirm: " +
-		"==> Deleting existing instance \"dev\"...\n==> Creating instance \"dev\" from built-in template...\n" +
+		"==> Deleting existing instance \"dev\"...\n==> Creating instance \"dev\" from preset \"web\"...\n" +
 		"Hint: run \"paddock instance start dev\" to boot it\n"
 	if err != nil || stderr != wantStderr {
 		t.Errorf("create dev --overwrite = %v and printed %q to stderr, want nil and %q", err, stderr, wantStderr)

@@ -39,13 +39,19 @@ paddock doctor # verify your machine is ready to run paddock
 paddock instance create
 ```
 
+This asks how large to make the instance and what to install in it: languages, build tools, coding agents, Docker and
+Chromium. Press Enter on each page to accept what is suggested, and save your answers as a preset to skip the questions
+next time.
+
+![Filling in the pages of paddock instance create](docs/public/create.gif)
+
 ### Starting a paddock instance
 
 ```shell
 paddock instance start
 ```
 
-The first start can take several minutes while the development tools are installed.
+The first start can take several minutes while the tools you chose are installed.
 
 ### Adding a project to a paddock instance
 

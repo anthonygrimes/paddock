@@ -14,9 +14,9 @@ import (
 func TestList(t *testing.T) {
 	two := &limatest.Fake{
 		Others: []lima.Instance{{Name: "dev", VMName: "paddock-dev", Status: "Stopped"}},
-		VM:     &lima.Instance{Name: "paddock", VMName: "paddock", Status: "Running", CPUs: 4},
+		VM:     &lima.Instance{Name: "paddock", VMName: "paddock", Status: "Running", CPUs: 4, Preset: "web"},
 	}
-	const hint = "No instances. Create one with: paddock instance create\n"
+	const hint = "No instances found.\nHint: run \"paddock instance create\" to create one\n"
 	for _, tc := range []struct {
 		name           string
 		client         *limatest.Fake
@@ -24,9 +24,10 @@ func TestList(t *testing.T) {
 		args           []string
 		stdout, stderr string
 	}{
-		{"two", two, true, nil, "dev      Stopped\npaddock  Running\n", ""},
+		{"two", two, false, nil, "dev      Stopped\npaddock  Running\n", ""},
+		{"two at a terminal", two, true, nil, "NAME     STATUS   PRESET\ndev      Stopped  -\npaddock  Running  web\n", ""},
 		{"two as JSON", two, false, []string{"--json"}, `{"instances":[{"name":"dev","vm_name":"paddock-dev","status":"Stopped"},` +
-			`{"name":"paddock","vm_name":"paddock","status":"Running","cpus":4}]}` + "\n", ""},
+			`{"name":"paddock","vm_name":"paddock","status":"Running","cpus":4,"preset":"web"}]}` + "\n", ""},
 		{"none", &limatest.Fake{}, false, nil, "", ""},
 		{"none at a terminal", &limatest.Fake{}, true, nil, "", hint},
 		{"none as JSON", &limatest.Fake{}, true, []string{"--json"}, `{"instances":[]}` + "\n", ""},

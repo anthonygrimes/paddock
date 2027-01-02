@@ -23,11 +23,11 @@ export default defineConfig({
                 {label: 'Start here', items: ['start/installation', 'start/quick-start']},
                 {
                     label: 'Guides',
-                    items: ['guides/reviewing', 'guides/scripting'],
+                    items: ['guides/creating', 'guides/reviewing', 'guides/scripting'],
                 },
                 {
                     label: 'Reference',
-                    items: ['reference/instance', 'reference/project', 'reference/port', 'reference/other-commands', 'reference/errors'],
+                    items: ['reference/instance', 'reference/project', 'reference/port', 'reference/preset', 'reference/other-commands', 'reference/errors'],
                 },
             ],
         }),

@@ -37,7 +37,7 @@ type Fake struct {
 
 	// Calls are the names of the methods called that act on an instance or
 	// template: all but Available, Version, InstanceExists, Instance,
-	// FailedProvisionStep and MakeProjectsDir.
+	// RecordPreset, FailedProvisionStep and MakeProjectsDir.
 	Calls []string
 	// Template is the template last given to Create.
 	Template string
@@ -141,6 +141,17 @@ func (f *Fake) Create(_ context.Context, name string, template io.Reader) error 
 		f.VM = newVM(name, lima.StatusStopped)
 	}
 	return err
+}
+
+func (f *Fake) RecordPreset(inst lima.Instance, preset string) error {
+	if err := f.has(inst.Name); err != nil {
+		return err
+	}
+	if err := f.Errs["RecordPreset"]; err != nil {
+		return err
+	}
+	f.VM.Preset = preset
+	return nil
 }
 
 func (f *Fake) Delete(_ context.Context, name string) error {

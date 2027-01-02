@@ -17,25 +17,31 @@ paddock instance create [name] [flags]
 
 | Flag | Description |
 | --- | --- |
-| `--template <path>` | Lima template to use instead of the built-in one. `-` reads stdin |
+| `--preset <name>` | Use a saved [preset](/paddock/reference/preset/) instead of asking |
+| `--template <path>` | Use your own Lima template instead of asking. `-` reads stdin |
 | `--overwrite` | Delete an existing instance of that name and create a new one |
 | `--confirm <name>` | Overwrite without asking. Must be the instance's name |
-| `--no-input` | Do not ask anything. Fail if confirmation is needed |
+| `--no-input` | Do not ask anything. Fail if an answer is needed |
 | `--json` | Print the outcome and instance details as JSON |
+
+`create` asks how large to make the VM and what to install in it. See [Creating an instance](/paddock/guides/creating/) for every page and tool. With `--json` or `--no-input`, or without a terminal, it cannot ask, so it fails with exit code 2 unless you pass `--preset` or `--template`.
 
 The VM is created but not started. Names can be up to 30 lowercase letters and digits, with single hyphens between them.
 
 If the instance already exists, `create` fails unless you pass `--overwrite`. This deletes the existing instance, even if it is running, along with its disk and all data in it. This cannot be undone, so `create` shows what will be deleted and asks you to type the instance's name.
 
 ```sh
-# Create the default instance from the built-in template
+# Choose what to install, then create the default instance
 paddock instance create
 
 # Create another instance, named "dev"
 paddock instance create dev
 
+# Create it from the preset named "web", without being asked anything
+paddock instance create --preset web
+
 # Replace the default instance with a fresh one, without being asked
-paddock instance create --overwrite --confirm paddock
+paddock instance create --preset web --overwrite --confirm paddock
 
 # Create it from your own Lima template
 paddock instance create --template ./my-paddock.yaml
@@ -53,7 +59,7 @@ paddock instance start [name] [flags]
 | --- | --- |
 | `--json` | Print the outcome and instance details as JSON |
 
-The first start can take several minutes and may need network access if it installs external development tools. If that fails, `start` fails but leaves the VM running: [restart](#restart) it to try again.
+The first start can take several minutes and needs network access, because it installs the tools you chose. If that fails, `start` fails but leaves the VM running: [restart](#restart) it to try again.
 
 Booting also creates `~/projects` in the VM, if it is not there. That is where [`project import`](/paddock/reference/project/#import) looks for projects that were started in the instance.
 
@@ -109,7 +115,9 @@ paddock instance status --json | jq -r .instance.status
 
 ## list
 
-List paddock's instances, one per line, each with its status. Lima VMs that are not paddock's are left out.
+List paddock's instances, one per line, each with its status. Lima VMs that are not paddock's are left out. On a terminal, they are shown under a header, along with the [preset](/paddock/reference/preset/) that each was created from or saved as. That is `-` if there is none, or if an older paddock created the instance.
+
+Piped output has no header and no presets. With `--json`, each instance that has a preset has its name in `preset`.
 
 ```sh
 paddock instance list [flags]

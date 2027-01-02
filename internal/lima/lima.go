@@ -169,6 +169,7 @@ type Instance struct {
 	Memory        int64  `json:"memory"` // bytes
 	Disk          int64  `json:"disk"`   // bytes
 	SSHConfigFile string `json:"sshConfigFile"`
+	Preset        string `json:"-"` // what it was made from, or "" if not known
 }
 
 // Instance returns the details of the instance called name.
@@ -186,6 +187,7 @@ func (c Client) Instance(ctx context.Context, name string) (Instance, error) {
 		return Instance{}, fmt.Errorf("limactl list returned instance %q, want %q", inst.VMName, vmName(name))
 	}
 	inst.Name = name
+	inst.Preset = readPreset(inst.Dir)
 	return inst, nil
 }
 
@@ -209,6 +211,7 @@ func (c Client) Instances(ctx context.Context) ([]Instance, error) {
 		inst.Name = strings.TrimPrefix(inst.VMName, instancename.Prefix)
 		// The second check is for VMs without the prefix, and for "paddock-paddock".
 		if instancename.Valid(inst.Name) && vmName(inst.Name) == inst.VMName {
+			inst.Preset = readPreset(inst.Dir)
 			instances = append(instances, inst)
 		}
 	}
@@ -225,8 +228,8 @@ func (c Client) Start(ctx context.Context, name string) error {
 	return c.runCaptured(ctx, nil, "start", "--tty=false", "--timeout="+startTimeout, vmName(name))
 }
 
-// provisionStepFile is where paddock's built-in template keeps the provisioning
-// step it is on. It removes the file once every step has succeeded.
+// provisionStepFile is where the templates that paddock makes keep the provisioning
+// step they are on. They remove the file once every step has succeeded.
 const provisionStepFile = "/run/paddock/provision-step"
 
 // provisionedFile is there once provisioning has ended, even if it failed.
@@ -234,8 +237,8 @@ const provisionedFile = "/run/paddock/finished"
 
 // FailedProvisionStep returns the provisioning step that failed when the running
 // instance called name booted, such as "installing Go", or "". That includes
-// when provisioning has not ended yet. Only paddock's
-// built-in template records its steps; Lima does not report them.
+// when provisioning has not ended yet. Only the templates that paddock makes record
+// their steps; Lima does not report them.
 func (c Client) FailedProvisionStep(ctx context.Context, name string) (string, error) {
 	script := "if [ -e " + provisionedFile + " ] && [ -e " + provisionStepFile + " ]; then cat " + provisionStepFile + "; fi"
 	stdout, _, err := c.guest(ctx, name, nil, script)
