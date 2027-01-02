@@ -151,7 +151,7 @@ func TestCatalog(t *testing.T) {
 			t.Errorf("nothing installs %s", tool.ID)
 		}
 	}
-	if d := Default(); d.Has("codex") || d.Has("pi") || !d.Has("claude-code") || !slices.IsSortedFunc(d.Selected(), func(a, b Tool) int {
+	if d := Default(); d.Has("codex") || d.Has("pi") || d.Has("antigravity") || !d.Has("claude-code") || !slices.IsSortedFunc(d.Selected(), func(a, b Tool) int {
 		return slices.IndexFunc(catalog, func(t Tool) bool { return t.ID == a.ID }) - slices.IndexFunc(catalog, func(t Tool) bool { return t.ID == b.ID })
 	}) {
 		t.Errorf("Default() selects %q", d.Tools)

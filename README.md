@@ -1,7 +1,5 @@
 # <img src="docs/public/favicon.svg" alt="" width="32" height="32" align="center"> paddock
 
----
-
 The quick, secure and easy way to sandbox AI agent work on your machine. Keep your work local, isolated and away from agent mishaps with paddock.
 
 ![Complete Paddock Workflow](docs/public/demo.gif)

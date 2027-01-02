@@ -39,6 +39,7 @@ On a smaller machine, paddock suggests less.
 | | OpenCode | Latest |
 | | Codex | Latest |
 | | Pi | Latest |
+| | Antigravity CLI | Latest |
 | Containers and browsers | Docker | 29.10.2 |
 | | Chromium | Debian's latest |
 

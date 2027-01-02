@@ -53,6 +53,7 @@ var catalog = []Tool{
 	{ID: "opencode", Label: "OpenCode", Category: Agents, Default: true, Mise: "opencode", Version: "latest"},
 	{ID: "codex", Label: "Codex", Category: Agents, Mise: "codex", Version: "latest"},
 	{ID: "pi", Label: "Pi", Category: Agents, Mise: "pi", Version: "latest"},
+	{ID: "antigravity", Label: "Antigravity CLI", Category: Agents, Mise: "antigravity-cli", Version: "latest"},
 
 	{ID: "docker", Label: "Docker", Category: Services, Default: true},
 	{ID: "chromium", Label: "Chromium", Category: Services, Default: true},
