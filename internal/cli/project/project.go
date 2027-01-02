@@ -65,7 +65,7 @@ another.`,
 		newPushCommand(client),
 		newRemoveCommand(client, term.IsTerminal),
 		newResetCommand(client, term.IsTerminal),
-		newReviewCommand(client, term.IsTerminal, pager.Show),
+		newReviewCommand(client, term.IsTerminal, pager.Show, showReviewScreen),
 		newStatusCommand(client),
 	)
 	// Point "paddock add" and the like to "paddock project".

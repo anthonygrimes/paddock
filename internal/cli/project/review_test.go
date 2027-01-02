@@ -31,6 +31,7 @@ type env struct {
 	tmp      string // where temporary files go
 	terminal bool   // whether the streams are terminals
 	pages    []string
+	use      func(*screenDriver) // what the user does in the review screen
 }
 
 // setupReview returns a project that was added with files, with a branch in the
@@ -57,6 +58,14 @@ func (e *env) command() *cobra.Command {
 			err := write(&b)
 			e.pages = append(e.pages, b.String())
 			return err
+		},
+		func(_ context.Context, m *reviewScreen, _ io.Reader, _ io.Writer) error {
+			d := drive(e.t, m, 120, 40)
+			e.use(d)
+			if d.interrupted {
+				return &clierr.Error{Code: clierr.ExitInterrupted, Msg: "interrupted"}
+			}
+			return nil
 		})
 }
 
@@ -70,17 +79,12 @@ func (e *env) review(args ...string) (stdout, stderr string) {
 	return stdout, stderr
 }
 
-// answer runs review in a terminal with answers typed in.
-func (e *env) answer(answers ...string) (stdout, stderr string) {
+// interact runs review in a terminal, with use as the user.
+func (e *env) interact(use func(*screenDriver)) (stdout, stderr string) {
 	e.t.Helper()
-	e.terminal, e.pages = true, nil
+	e.terminal, e.pages, e.use = true, nil, use
 	defer func() { e.terminal = false }()
-	stdout, stderr, err := clitest.Run(context.Background(), e.command(), strings.Join(answers, "\n")+"\n")
-	if err != nil {
-		e.t.Fatalf("review with answers %q = %v", answers, err)
-	}
-	e.checkClean()
-	return stdout, stderr
+	return e.review()
 }
 
 // checkClean checks that no quarantine was left behind.
@@ -354,46 +358,51 @@ func TestInteractive(t *testing.T) {
 		write(t, e.work, fmt.Sprintf("s/%02d.sh", i), "x\n")
 		write(t, e.work, fmt.Sprintf("p/%02d.go", i), "x\n")
 	}
-	tip := commitAll(t, e.work, "many")
-
-	stdout, _ := e.answer("n", "n", "p", "120", "n", "l", "999", "r")
-	if len(e.pages) != 6 {
-		t.Fatalf("review showed %d pages, want 6: %q", len(e.pages), e.pages)
-	}
-	if n := strings.Count(e.pages[0], ".sh "); n != 60 || !strings.Contains(e.pages[0], "... and 10 more") {
-		t.Errorf("the summary lists %d flagged files, want all 60 and that 10 others are left out:\n%s", n, e.pages[0])
-	}
-	for i, want := range map[int]string{1: "[1/120] A s/00.sh", 2: "[2/120] A s/01.sh", 3: "[1/120] A s/00.sh", 4: "[120/120] A p/59.go"} {
-		if !strings.HasPrefix(e.pages[i], want) || !strings.Contains(e.pages[i], "\x1b[32m+x\x1b[m\n") {
-			t.Errorf("page %d is %q, want %q and colored", i, e.pages[i], want)
-		}
-	}
-	if n := strings.Count(e.pages[5], "\n  "); n != 120 {
-		t.Errorf("the list has %d files, want 120", n)
-	}
-	if !strings.HasPrefix(stdout, "Rejected ai/x") {
-		t.Errorf("rejecting printed %q", stdout)
-	}
-
+	tip := commitAll(t, e.work, "many\x1b[2J")
 	branches := func() string { return gitIn(t, e.repo, "branch", "--list", "paddock/*") }
-	if _, stderr := e.answer("a", "n", "r"); !strings.Contains(stderr, "not opened 60 files") || !strings.Contains(stderr, "s/59.sh") || branches() != "" {
-		t.Errorf("accepting unopened files printed %q and made %q, want a question and nothing", stderr, branches())
+	before := e.snapshot()
+
+	stdout, _ := e.interact(func(d *screenDriver) {
+		d.see(`many\x1b[2J (vm)`, "60 files marked !", "0/120 accepted")
+		d.press("down")
+		d.see("+x", "s/00.sh")
+		d.press("o", "a", "end", "r", "A", "y", "enter", "y")
+	})
+	if len(e.pages) != 1 || !strings.HasPrefix(e.pages[0], "[1/120] A s/00.sh") || !strings.Contains(e.pages[0], "\x1b[32m+x\x1b[m\n") {
+		t.Errorf("the pager showed %q, want the first file in color", e.pages)
 	}
-	e.terminal = true
-	if stdout, _, err := clitest.Run(context.Background(), e.command(), ""); err != nil || !strings.Contains(stdout, "Rejected") || branches() != "" {
-		t.Errorf("the end of the input = %q, %v, and made %q", stdout, err, branches())
+	if !strings.HasPrefix(stdout, "Rejected ai/x") || !strings.Contains(stdout, "  A p/59.go") || strings.Contains(stdout, "p/58.go") {
+		t.Errorf("rejecting a file printed %q", stdout)
 	}
-	if stdout, stderr := e.review("--no-input"); strings.Contains(stderr, "[a]ccept") || !strings.Contains(stdout, "s/59.sh") {
-		t.Errorf("review --no-input printed %q, want no question", stderr)
+
+	stdout, _ = e.interact(func(d *screenDriver) { d.press("A", "y", "q", "y") })
+	if !strings.HasPrefix(stdout, "Left the review of ai/x") {
+		t.Errorf("quitting printed %q", stdout)
 	}
+	e.terminal, e.use = true, func(d *screenDriver) { d.press("A", "y", "ctrl+c") }
+	_ = e.fails(e.command(), clierr.ExitInterrupted, "interrupted")
+	e.use = func(*screenDriver) { t.Error("review --no-input showed the screen") }
+	if stdout, _ := e.review("--no-input"); !strings.Contains(stdout, "s/59.sh") || !strings.Contains(stdout, "... and 10 more") {
+		t.Errorf("review --no-input printed %q, want all flagged files", stdout)
+	}
+	if after := e.snapshot(); after != before || branches() != "" {
+		t.Errorf("reviews that accepted nothing changed the repository, and made %q", branches())
+	}
+
 	t.Cleanup(func() { term.SetNoColor(false) })
 	term.SetNoColor(true)
-	if e.answer("1", "r"); len(e.pages) != 2 || !strings.Contains(e.pages[1], "\n+x\n") {
+	if e.interact(func(d *screenDriver) { d.press("down", "o", "q") }); len(e.pages) != 1 || !strings.Contains(e.pages[0], "\n+x\n") {
 		t.Errorf("review with --no-color showed %q, want no color", e.pages)
 	}
 	term.SetNoColor(false)
-	if stdout, stderr := e.answer("d", "a"); !strings.HasPrefix(stdout, "Accepted ai/x") || strings.Contains(stderr, "not opened") || !strings.Contains(stderr, "git merge paddock/ai/x") {
-		t.Errorf("accepting after reading everything printed %q and %q", stdout, stderr)
+
+	stdout, stderr := e.interact(func(d *screenDriver) {
+		d.press("A", "y", "enter")
+		d.see("Pull 1 commit as paddock/ai/x?")
+		d.press("y")
+	})
+	if !strings.HasPrefix(stdout, "Accepted ai/x") || !strings.Contains(stderr, "git merge paddock/ai/x") {
+		t.Errorf("accepting everything printed %q and %q", stdout, stderr)
 	}
 	if got := gitIn(t, e.repo, "rev-parse", "paddock/ai/x"); got != tip {
 		t.Errorf("the branch is at %s, want %s", got, tip)
@@ -594,8 +603,12 @@ func (c *closedPipe) Write(p []byte) (int, error) {
 func TestNoFiles(t *testing.T) {
 	e := setupReview(t, nil)
 	commitAll(t, e.work, "empty")
-	if _, stderr := e.answer("r"); !strings.Contains(stderr, "change no files. [a]ccept, [r]eject: ") || strings.Contains(stderr, "open a file") {
-		t.Errorf("review printed %q", stderr)
+	stdout, _ := e.interact(func(d *screenDriver) {
+		d.see("These commits change no files.")
+		d.press("enter", "y")
+	})
+	if !strings.HasPrefix(stdout, "Accepted ai/x") {
+		t.Errorf("accepting commits without files printed %q", stdout)
 	}
 }
 

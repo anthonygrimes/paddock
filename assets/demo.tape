@@ -94,15 +94,18 @@ Sleep 700ms
 Type "clear" Enter
 Type "# Review the commits before they reach your repository" Enter
 Type "paddock project review" Sleep 300ms Enter
-Wait+Screen /\[r\]eject:/
+Wait+Screen /0\/1 accepted/
 Sleep 2500ms
-Type "1" Sleep 300ms Enter
+Down
 Wait+Screen /\+.*Howdy/
 Sleep 3s
-Type "q"
-Wait+Screen /\[r\]eject:/
+Type "a"
+Wait+Screen /1\/1 accepted/
 Sleep 1s
-Type "a" Sleep 500ms Enter
+Enter
+Wait+Screen /Pull 1 commit as/
+Sleep 1s
+Type "y"
 Wait+Screen /git merge/
 Sleep 2500ms
 

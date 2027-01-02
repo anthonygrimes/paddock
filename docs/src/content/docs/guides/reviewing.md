@@ -10,6 +10,8 @@ To prevent the automatic or unintended execution of code on your local machine, 
 paddock project review
 ```
 
+![Reviewing four changed files in paddock project review, accepting each of them, then merging the branch](/paddock/review.gif)
+
 This reviews the branch that is checked out in the instance. To review another, supply `--branch <name>`.
 
 :::note
@@ -26,11 +28,23 @@ from. [Importing it](/paddock/reference/project/#import) lists its files, but do
 
 ## What it shows
 
-`review` lists the new commits and the files they change. The changes are those between the last commit your machine has
+`review` shows the files that the new commits change on the left, and the changes to the selected file on the right. It
+lists every file, however many there are. The first row, **Overview**, lists the commits. The changes are those between the last commit your machine has
 and the branch's tip, not those of each commit.
 
 Only commits are reviewed. If there are uncommitted changes in the instance, `review` warns you. Commit them there first
 if you want them included.
+
+Each file has a symbol for its status:
+
+| Symbol | Status                                |
+|--------|---------------------------------------|
+| `•`    | In review: you have not decided yet   |
+| `✓`    | Accepted                              |
+| `✗`    | Rejected                              |
+| `!`    | Shown as well if the file is flagged  |
+
+If a file has over 1 MB of changes, the screen shows the start of them and says so. Press <kbd>o</kbd> to read them all.
 
 ### Files that need a closer look
 
@@ -50,25 +64,48 @@ This list is a guide. A file that is not flagged can do harm too, so read all of
 
 ## Choose what to do
 
-During a `review`, paddock asks you what to do next:
+Accept or reject each file, then finish the review:
 
-| Key                               | Action                 |
-|-----------------------------------|------------------------|
-| A number                          | Open that file         |
-| <kbd>n</kbd> or <kbd>Return</kbd> | Open the next file     |
-| <kbd>p</kbd>                      | Open the previous file |
-| <kbd>l</kbd>                      | List all files         |
-| <kbd>d</kbd>                      | Show the whole diff    |
-| <kbd>a</kbd>                      | Accept the commits     |
-| <kbd>r</kbd>                      | Reject the commits     |
+| Key                                                 | Action                                                       |
+|-----------------------------------------------------|--------------------------------------------------------------|
+| <kbd>↑</kbd> <kbd>↓</kbd>                           | Select a file, or scroll the changes if they have the focus  |
+| <kbd>←</kbd> <kbd>→</kbd> or <kbd>Tab</kbd>         | Move between the files and the changes                       |
+| <kbd>Page Up</kbd> <kbd>Page Down</kbd>             | Scroll the changes                                           |
+| <kbd>a</kbd>                                        | Accept the file, and go to the next one in review            |
+| <kbd>r</kbd>                                        | Reject the file, and go to the next one in review            |
+| <kbd>u</kbd>                                        | Undo: put the file back in review                            |
+| <kbd>A</kbd>                                        | Accept all files that are still in review                    |
+| <kbd>o</kbd>                                        | Open all changes to the file in the pager                    |
+| <kbd>Return</kbd>                                   | Finish                                                       |
+| <kbd>q</kbd>                                        | Quit without pulling                                         |
+| <kbd>?</kbd>                                        | Show all keys                                                |
 
-Type the key, then press <kbd>Return</kbd>. If you accept without opening a flagged file, `review` asks you to confirm.
+If you accept files without having been shown all of their changes, `review` asks you to confirm, and lists those that
+are flagged.
+
+When you finish, what happens depends on all of your decisions together:
+
+| Your decisions                   | What happens when you finish                                            |
+|----------------------------------|-------------------------------------------------------------------------|
+| Every file accepted              | All of the commits are pulled                                           |
+| Some accepted and some rejected  | **Nothing** is pulled, not even the files you accepted                  |
+| Every file rejected              | Nothing is pulled                                                       |
+| Some files still in review       | The review does not finish, and takes you to the first of those files   |
+
+What you decided is not saved, whether you finish or quit. The next review starts with every file in review.
 
 ### Accept
 
-Accepting pulls the commits down to your machine, as [`paddock project pull`](/paddock/reference/project/#pull) does: it
+Accepting every file pulls the commits down to your machine, as [`paddock project pull`](/paddock/reference/project/#pull) does: it
 creates the branch `paddock/<branch>` in your repository, or moves it forward. It changes no files and runs no hooks. You may then merge the branch when you are ready.
 
-### Reject
+### Reject some or all files
 
-Rejecting changes nothing, your instance and local machine remain in the same state as it was when the review started. Should you wish to fully reset the project in paddock you can use the [reset command](/paddock/reference/project/#reset).
+Commits are pulled whole, and one commit can change several files, so `review` cannot pull only the files you accepted.
+If you reject any file, nothing is pulled, and `review` prints the files you rejected so that you can have them fixed in
+the instance. Rejecting changes nothing: your instance and local machine remain in the same state as it was when the review started. Should you wish to fully reset the project in paddock you can use the [reset command](/paddock/reference/project/#reset).
+
+:::caution
+The earlier commits are still pulled, so what you rejected stays in the branch's history. If it must not reach your
+repository at all, such as a secret, rewrite those commits in the instance before you review again.
+:::
